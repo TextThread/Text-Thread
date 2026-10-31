@@ -7,7 +7,14 @@
   import Button from './lib/Button.svelte'
   import LinePlot from './lib/LinePlot.svelte'
   import { documentationLinks, socialMediaLinks } from './links'
+
+  const d = Array.from({length: 100}, (_, n) => Math.sin(n/(2*Math.PI)));
+  $inspect(d);
 </script>
+
+<section>
+  <LinePlot data={d}/>
+</section>
 
 <section id="center">
   <div class="hero">
@@ -34,9 +41,9 @@
     <ul>
     
       {#each documentationLinks as documentationLink}
-      <li>
+        <li>
           <Button {...documentationLink}/>
-      </li>
+        </li>
       {/each}
     </ul>
   </div>
@@ -48,9 +55,9 @@
     <p>Join the Vite community</p>
     <ul>
       {#each socialMediaLinks as socialMediaLink}
-      <li>
+        <li>
           <Button {...socialMediaLink}/>
-      </li>
+        </li>
       {/each}
     </ul>
   </div>
