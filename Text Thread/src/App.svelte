@@ -7,9 +7,11 @@
   import Button from './lib/Button.svelte'
   import LinePlot from './lib/LinePlot.svelte'
   import { documentationLinks, socialMediaLinks } from './links'
+  import { getSnippets } from './lib/lloom-data-parser.svelte'
 
   const d = Array.from({length: 100}, (_, n) => Math.sin(n/(2*Math.PI)));
   $inspect(d);
+  $inspect(getSnippets());
 </script>
 
 <section>
