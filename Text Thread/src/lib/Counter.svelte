@@ -8,3 +8,7 @@
 <button type="button" class="counter" onclick={increment}>
   Count is {count}
 </button>
+
+<style>
+@import './counter.css';
+</style>

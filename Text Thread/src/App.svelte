@@ -3,6 +3,10 @@
   import viteLogo from './assets/vite.svg'
   import heroImg from './assets/hero.png'
   import Counter from './lib/Counter.svelte'
+  import Spacer from './lib/Spacer.svelte'
+  import Button from './lib/Button.svelte'
+  import LinePlot from './lib/LinePlot.svelte'
+  import { documentationLinks, socialMediaLinks } from './links'
 </script>
 
 <section id="center">
@@ -28,18 +32,12 @@
     <h2>Documentation</h2>
     <p>Your questions, answered</p>
     <ul>
+    
+      {#each documentationLinks as documentationLink}
       <li>
-        <a href="https://vite.dev/" target="_blank" rel="noreferrer">
-          <img class="logo" src={viteLogo} alt="" />
-          Explore Vite
-        </a>
+          <Button {...documentationLink}/>
       </li>
-      <li>
-        <a href="https://svelte.dev/" target="_blank" rel="noreferrer">
-          <img class="button-icon" src={svelteLogo} alt="" />
-          Learn more
-        </a>
-      </li>
+      {/each}
     </ul>
   </div>
   <div id="social">
@@ -49,41 +47,14 @@
     <h2>Connect with us</h2>
     <p>Join the Vite community</p>
     <ul>
+      {#each socialMediaLinks as socialMediaLink}
       <li>
-        <a href="https://github.com/vitejs/vite" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#github-icon"></use>
-          </svg>
-          GitHub
-        </a>
+          <Button {...socialMediaLink}/>
       </li>
-      <li>
-        <a href="https://chat.vite.dev/" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#discord-icon"></use>
-          </svg>
-          Discord
-        </a>
-      </li>
-      <li>
-        <a href="https://x.com/vite_js" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#x-icon"></use>
-          </svg>
-          X.com
-        </a>
-      </li>
-      <li>
-        <a href="https://bsky.app/profile/vite.dev" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#bluesky-icon"></use>
-          </svg>
-          Bluesky
-        </a>
-      </li>
+      {/each}
     </ul>
   </div>
 </section>
 
 <div class="ticks"></div>
-<section id="spacer"></section>
+<Spacer />
