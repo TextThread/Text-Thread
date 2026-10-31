@@ -67,4 +67,4 @@
 </section>
 
 <div class="ticks"></div>
-<Spacer />
+<Spacer height={`${margin}px`}/>
