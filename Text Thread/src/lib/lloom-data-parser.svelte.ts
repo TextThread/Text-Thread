@@ -45,6 +45,6 @@ let lloomSnippets: LloomSnippet[] = $state([]);
   });
 })();
 
-export const getSnippets = () => {
+export const getLloomData = () => {
   return lloomSnippets;
 }
