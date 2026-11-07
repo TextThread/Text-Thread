@@ -1,15 +1,19 @@
 <script lang="ts">
-  // TopoDocMap with pan & zoom — value-shaded topographic document map
-  // (Zhang et al., IEEE TVCG 2023, Fig. 4c style), now rendered as a zoomable
-  // "map": drag to pan, scroll/pinch to zoom, double-click to zoom in.
-  // Positions are generated automatically via the DCM fused distance matrix +
-  // classical MDS (docs and themes embedded together).
+  // TopoDocMap v3 — map-style pan/zoom, restructured data model:
   //
-  // Zoom strategy: the value field is gridded in world coordinates and
-  // iso-contoured as SVG vectors, so bands stay crisp under any transform.
-  // When the user settles on a zoom level, the grid is re-rasterized at a
-  // finer resolution matched to the zoom factor (debounced), keeping contours
-  // detailed without recomputing every frame.
+  //   • THEMES are anchor nodes that define the topography. Each theme has its
+  //     own value-shaded iso-contour field (Zhang et al., TVCG 2023 style).
+  //   • DOCUMENTS are the scatter points. Their position is derived from
+  //     their theme scores: each doc is placed at the barycenter of the theme
+  //     anchors, weighted by its (normalized, optionally sharpened) scores —
+  //     docs that score high in a theme gravitate toward that theme's anchor.
+  //
+  // Theme anchors themselves are laid out via classical MDS on theme-theme
+  // dissimilarity (1 − Pearson correlation of the score columns), so related
+  // themes sit close together.
+  //
+  // Interaction: drag to pan, wheel/pinch to zoom, +/− buttons and Reset
+  // in the corner, double-click to zoom in. Field grids refine on zoom.
 
   import { contours } from 'd3-contour';
   import { geoPath } from 'd3-geo';
@@ -20,13 +24,12 @@
 
   const PALETTE = ['#6d4aff', '#00a6a0', '#e2574c', '#d98e04', '#3b7dd8', '#b04ac7'];
   const MAX_CELLS = 600_000;
+  const ZOOM_FACTOR = 1.4;
 
   let {
     documents,
     themes,
-    width = 720,
-    height = 480,
-    /** Base grid cell size in world px; refined up on zoom. */
+    /** Grid cell size in world px; refined up on zoom. */
     cell = 5,
     /** Minimum grid cell allowed after zoom refinement. */
     minCell = 0.8,
@@ -34,11 +37,18 @@
     bandwidth = 0.09,
     /** Number of iso-levels per theme. */
     levels = 7,
-    /** Adapt kernel size to local point density (AKDE-flavored). */
+    /** Adapt kernel size to local document density (AKDE-flavored). */
     adaptive = true,
     /** Opacity of each iso-band; bands blend with mix-blend-mode: multiply. */
     bandOpacity = 0.32,
     showStrokes = true,
+    /**
+     * Sharpening exponent for the score→attraction weights. 1 = linear
+     * barycenter; 2–3 push high-scoring docs visibly closer to their themes.
+     */
+    attraction = 2.2,
+    /** Spread duplicate/close doc positions with a small deterministic offset. */
+    jitter = true,
     pointColor = '#2b2740',
     pointRadius = 3.2,
     maxZoom = 12,
@@ -46,8 +56,6 @@
   }: {
     documents: Document[];
     themes: Theme[];
-    width?: number;
-    height?: number;
     cell?: number;
     minCell?: number;
     bandwidth?: number;
@@ -55,11 +63,17 @@
     adaptive?: boolean;
     bandOpacity?: number;
     showStrokes?: boolean;
+    attraction?: number;
+    jitter?: boolean;
     pointColor?: string;
     pointRadius?: number;
     maxZoom?: number;
     onSelectDoc?: (d: Document) => void;
   } = $props();
+
+  let width = $state(720);
+  let height = $state(480);
+  $inspect(width);
 
   // ---------- math helpers ----------
 
@@ -135,7 +149,34 @@
     return { values: A.map((r, i) => r[i]), vectors: V };
   }
 
-  // ---------- 1. normalized score matrix ----------
+  /** Classical (Torgerson) MDS on a square dissimilarity matrix. */
+  function classicalMDS(D: number[][]): [number, number][] {
+    const N = D.length;
+    if (N === 0) return [];
+    if (N === 1) return [[0, 0]];
+    const J = Array.from({ length: N }, (_, i) =>
+      Array.from({ length: N }, (_, j) => (i === j ? 1 : 0) - 1 / N)
+    );
+    const D2 = D.map((r) => r.map((d) => d * d));
+    const B: number[][] = Array.from({ length: N }, () => Array(N).fill(0));
+    for (let i = 0; i < N; i++) {
+      for (let j = 0; j < N; j++) {
+        let s = 0;
+        for (let k = 0; k < N; k++) s += J[i][k] * D2[k][j];
+        B[i][j] = -0.5 * s;
+      }
+    }
+    const { values, vectors } = jacobiEigen(B);
+    const order = values.map((v, i) => [v, i] as const).sort((a, b) => b[0] - a[0]);
+    const [l1, i1] = order[0] ?? [0, 0];
+    const [l2, i2] = order[1] ?? [0, 0];
+    return vectors.map((col) => [
+      Math.sqrt(Math.max(l1, 0)) * col[i1],
+      Math.sqrt(Math.max(l2, 0)) * col[i2],
+    ]);
+  }
+
+  // ---------- 1. normalized score matrix (per theme, min-max to [0,1]) ----------
 
   const normScores = $derived.by(() => {
     const nD = documents.length;
@@ -160,101 +201,89 @@
     return out;
   });
 
-  // ---------- 2. fused distance matrix (docs + themes) ----------
+  // ---------- 2. theme anchors ----------
+  // MDS on theme-theme dissimilarity (1 − correlation), fit to the viewport
+  // with generous padding so labels and contours have room.
 
-  const fusedDist = $derived.by(() => {
-    const nD = documents.length;
+  const ANCHOR_PAD = 70;
+
+  const themePix = $derived.by(() => {
     const nT = themes.length;
-    const N = nD + nT;
-    const D: number[][] = Array.from({ length: N }, () => Array(N).fill(0));
-    if (!N) return D;
-    for (let i = 0; i < nD; i++) {
-      for (let j = i + 1; j < nD; j++) {
-        let s = 0;
-        const si = normScores[i], sj = normScores[j];
-        for (let c = 0; c < nT; c++) {
-          const d = si[c] - sj[c];
-          s += d * d;
-        }
-        D[i][j] = D[j][i] = Math.sqrt(s / Math.max(1, nT));
-      }
+    if (!nT) return [] as [number, number][];
+    if (nT === 1) return [[width / 2, height / 2] as [number, number]];
+    if (nT === 2) {
+      const cx = width / 2, cy = height / 2;
+      const rx = (width / 2 - ANCHOR_PAD), ry = (height / 2 - ANCHOR_PAD);
+      return [
+        [cx - rx, cy - ry * 0] as [number, number],
+        [cx + rx, cy + ry * 0] as [number, number],
+      ];
     }
+    const D: number[][] = Array.from({ length: nT }, () => Array(nT).fill(0));
     for (let a = 0; a < nT; a++) {
       for (let b = a + 1; b < nT; b++) {
         const colA = normScores.map((r) => r[a]);
         const colB = normScores.map((r) => r[b]);
-        D[nD + a][nD + b] = D[nD + b][nD + a] = clamp(1 - pearson(colA, colB), 0, 2);
+        D[a][b] = D[b][a] = clamp(1 - pearson(colA, colB), 0, 2);
       }
     }
-    for (let i = 0; i < nD; i++) {
-      for (let a = 0; a < nT; a++) {
-        D[i][nD + a] = D[nD + a][i] = clamp(1 - normScores[i][a], 0, 2);
-      }
-    }
-    return D;
-  });
-
-  // ---------- 3. classical MDS embedding ----------
-
-  const embedded = $derived.by(() => {
-    const D = fusedDist;
-    const N = D.length;
-    if (N < 3) {
-      return {
-        docs: Array.from({ length: documents.length }, () => [0, 0] as [number, number]),
-        themes: Array.from({ length: themes.length }, () => [0, 0] as [number, number]),
-      };
-    }
-    const J = Array.from({ length: N }, () => Array(N).fill(0));
-    for (let i = 0; i < N; i++)
-      for (let j = 0; j < N; j++) J[i][j] = (i === j ? 1 : 0) - 1 / N;
-    const D2 = D.map((r) => r.map((d) => d * d));
-    const B: number[][] = Array.from({ length: N }, () => Array(N).fill(0));
-    for (let i = 0; i < N; i++) {
-      for (let j = 0; j < N; j++) {
-        let s = 0;
-        for (let k = 0; k < N; k++) s += J[i][k] * D2[k][j];
-        B[i][j] = -0.5 * s;
-      }
-    }
-    const { values, vectors } = jacobiEigen(B);
-    const order = values.map((v, i) => [v, i] as const).sort((a, b) => b[0] - a[0]);
-    const [l1, i1] = order[0] ?? [0, 0];
-    const [l2, i2] = order[1] ?? [0, 0];
-    const coords: [number, number][] = vectors.map((col) => [
-      Math.sqrt(Math.max(l1, 0)) * col[i1],
-      Math.sqrt(Math.max(l2, 0)) * col[i2],
-    ]);
-    const nD = documents.length;
-    return { docs: coords.slice(0, nD), themes: coords.slice(nD) };
-  });
-
-  // ---------- 4. fit to world (= base viewport) coordinates ----------
-
-  const PAD = 18;
-  const fit = $derived.by(() => {
-    const all = [...embedded.docs, ...embedded.themes];
-    if (!all.length) return { pt: (p: [number, number]) => p, bw: 30 };
+    const raw = classicalMDS(D);
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (const [x, y] of all) {
+    for (const [x, y] of raw) {
       x0 = Math.min(x0, x); x1 = Math.max(x1, x);
       y0 = Math.min(y0, y); y1 = Math.max(y1, y);
     }
-    const sx = x1 - x0 < 1e-9 ? 1 : (width - 2 * PAD) / (x1 - x0);
-    const sy = y1 - y0 < 1e-9 ? 1 : (height - 2 * PAD) / (y1 - y0);
-    const s = Math.min(sx, sy);
-    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    const pt = ([x, y]: [number, number]): [number, number] => [
-      width / 2 + (x - cx) * s,
-      height / 2 + (y - cy) * s,
-    ];
-    return { pt, bw: bandwidth * Math.min(width, height) };
+    let iw = $derived(width - 2 * ANCHOR_PAD);
+    let ih = $derived(height - 2 * ANCHOR_PAD);
+    let sx = $derived(x1 - x0 < 1e-9 ? 1 : iw / (x1 - x0));
+    let sy = $derived(y1 - y0 < 1e-9 ? 1 : ih / (y1 - y0));
+    let s = $derived(Math.min(sx, sy));
+    return raw.map(([x, y]) => [
+      ANCHOR_PAD + iw / 2 + (x - (x0 + x1) / 2) * s,
+      ANCHOR_PAD + ih / 2 + (y - (y0 + y1) / 2) * s,
+    ]);
   });
 
-  const docPix = $derived(embedded.docs.map((c) => fit.pt(c)));
-  const themePix = $derived(embedded.themes.map((c) => fit.pt(c)));
+  // ---------- 3. document positions ----------
+  // Barycentric placement: pos = Σ wᵃ · anchorₐ / Σ wᵃ, with wᵃ = normScoreᵃ
+  // raised to `attraction` (sharpening pulls strong scorers toward their
+  // theme). A small deterministic offset spreads coincident docs.
 
-  // ---------- 5. series / legend ----------
+  const docPix = $derived.by(() => {
+    const nD = documents.length;
+    const nT = themes.length;
+    const out: [number, number][] = [];
+    if (!nD || !nT || !themePix.length) return Array.from({ length: nD }, () => [0, 0]);
+    for (let i = 0; i < nD; i++) {
+      let wx = 0, wy = 0, tw = 0;
+      for (let a = 0; a < nT; a++) {
+        const w = Math.pow(normScores[i][a] || 0, attraction);
+        wx += w * themePix[a][0];
+        wy += w * themePix[a][1];
+        tw += w;
+      }
+      if (tw < 1e-9) {
+        // no signal: centroid of anchors
+        const cx = themePix.reduce((s, p) => s + p[0], 0) / nT;
+        const cy = themePix.reduce((s, p) => s + p[1], 0) / nT;
+        out.push([cx, cy]);
+      } else {
+        out.push([wx / tw, wy / tw]);
+      }
+    }
+    if (jitter) {
+      const r = Math.min(width, height) * 0.006;
+      for (let i = 0; i < nD; i++) {
+        // deterministic pseudo-random angle from doc id
+        const ang = ((documents[i].id * 2654435761) % 9973) / 9973 * Math.PI * 2;
+        const rad = ((documents[i].id * 40503) % 997) / 997 * r;
+        out[i] = [out[i][0] + Math.cos(ang) * rad, out[i][1] + Math.sin(ang) * rad];
+      }
+    }
+    return out;
+  });
+
+  // ---------- 4. series / legend ----------
 
   const series = $derived(
     themes.map((t, a) => ({
@@ -271,7 +300,7 @@
     hidden = hidden.includes(key) ? hidden.filter((k) => k !== key) : [...hidden, key];
   }
 
-  // ---------- 6. pan / zoom ----------
+  // ---------- 5. pan / zoom ----------
 
   let svgEl: SVGSVGElement | undefined = $state();
   let zb: ZoomBehavior<SVGSVGElement, unknown> | undefined = $state();
@@ -281,7 +310,6 @@
     const sel = select(svgEl!);
     zb = d3zoom<SVGSVGElement, unknown>()
       .scaleExtent([1, maxZoom])
-      // constrain panning to the content rectangle
       .translateExtent([
         [0, 0],
         [width, height],
@@ -290,13 +318,33 @@
         const t = e.transform;
         view = { k: t.k, x: t.x, y: t.y };
       });
+
     sel.call(zb);
+    sel.on('dblclick.zoom', (e:any) => {
+      if (hoverIdx === null)
+      {
+        if (e.ctrlKey)
+        {
+          zoomBy(1 / ZOOM_FACTOR);
+        }
+        else
+        {
+          zoomBy(ZOOM_FACTOR);
+        }
+      }
+    });
+    
     return () => sel.on('.zoom', null);
   });
 
+  function zoomBy(factor: number) {
+    if (!zb || !svgEl) return;
+    select(svgEl).call(zb.scaleBy, factor);
+  }
+
   function resetView() {
-    if (svgEl) select(svgEl).transition?.duration?.(0);
-    if (svgEl) select(svgEl).call(zb!.transform, zoomIdentity);
+    if (!zb || !svgEl) return;
+    select(svgEl).call(zb.transform, zoomIdentity);
     view = { k: 1, x: 0, y: 0 };
   }
 
@@ -310,12 +358,12 @@
     return () => clearTimeout(pending);
   });
 
-  // ---------- 7. adaptive kernels (world units) ----------
+  // ---------- 6. adaptive kernels (world units, over document points) ----------
 
   const sigmas = $derived.by(() => {
     const pts = docPix;
     const n = pts.length;
-    const base = fit.bw;
+    const base = bandwidth * Math.min(width, height);
     if (!adaptive || n < 4) return pts.map(() => base);
     const k = Math.min(8, n - 1);
     const dAvg = pts.map(([x, y], i) => {
@@ -331,13 +379,15 @@
     return dAvg.map((d) => clamp(base * (d / med), base * 0.4, base * 1.8));
   });
 
-  // ---------- 8. contour bands over the (refined) world grid ----------
+  // ---------- 7. contour bands ----------
+  // Each theme defines one value field: the theme's normalized scores at the
+  // document positions, kernel-interpolated, iso-contoured, and shade-
+  // darkened by level (the paper's value-shaded topographic rendering).
 
   const bandGroups = $derived.by(() => {
     const pts = docPix;
     if (!pts.length || !visibleSeries.length) return [];
 
-    // honor the global cell budget: coarsen if zoomed into a huge grid
     let c = effCell;
     const guard = () => {
       const nxg = Math.ceil(width / c), nyg = Math.ceil(height / c);
@@ -403,7 +453,7 @@
     });
   });
 
-  // ---------- 9. hover / selection (in world coords via inverse transform) ----------
+  // ---------- 8. hover / selection (world coords via inverse transform) ----------
 
   let hoverIdx: number | null = $state(null);
   let hoverTheme: number | null = $state(null);
@@ -421,7 +471,7 @@
     const my = (e.clientY - r.top) * (height / r.height);
     mouse = { x: mx, y: my };
     const [wx, wy] = toWorld(mx, my);
-    const snap = 20 / view.k; // world-unit snap radius ~ constant screen px
+    const snap = 20 / view.k;
     const snap2 = snap * snap;
     let best = -1, bestD = snap2;
     for (let i = 0; i < docPix.length; i++) {
@@ -446,7 +496,6 @@
   }
 
   function onUp(e: MouseEvent) {
-    // only treat as a click (not a drag) if the pointer barely moved
     const isClick =
       downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 5;
     downAt = null;
@@ -464,6 +513,8 @@
       bind:this={svgEl}
       {width}
       {height}
+      bind:clientHeight={height}
+      bind:clientWidth={width}
       viewBox="0 0 {width} {height}"
       role="img"
       aria-label="Zoomable value-shaded topographic document map"
@@ -472,7 +523,6 @@
       onmouseup={onUp}
       onmouseleave={() => { hoverIdx = null; hoverTheme = null; mouse = null; downAt = null; }}
     >
-      <!-- everything below lives in world coordinates -->
       <g transform="translate({view.x},{view.y}) scale({view.k})">
         {#each bandGroups as g (g.series.key)}
           <g transform="scale({effCell})" style="mix-blend-mode: multiply">
@@ -490,43 +540,48 @@
           </g>
         {/each}
 
-        {#each documents as _, i}
+        <!-- DOCUMENTS: the scatter points -->
+        {#each documents as doc, i}
           <circle
             cx={docPix[i]?.[0]}
             cy={docPix[i]?.[1]}
             r={pointRadius / view.k}
             fill={hoverIdx === i ? '#6d4aff' : pointColor}
+            onclick={() => onSelectDoc(doc)}
           >
-            <title>{documents[i].title}</title>
+            <title>{doc.title}</title>
           </circle>
         {/each}
 
-        {#each themes as t, a}
+        <!-- THEMES: anchor nodes that define the topography -->
+        <!--{#each themes as t, a}
           {#if themePix[a]}
             <g class:hot={hoverTheme === a} class="theme-node">
               <path
-                d="M {themePix[a][0]} {themePix[a][1] - 6}
-                   L {themePix[a][0] + 6} {themePix[a][1]}
-                   L {themePix[a][0]} {themePix[a][1] + 6}
-                   L {themePix[a][0] - 6} {themePix[a][1]} Z"
+                d="M {themePix[a][0]} {themePix[a][1] - 7}
+                   L {themePix[a][0] + 7} {themePix[a][1]}
+                   L {themePix[a][0]} {themePix[a][1] + 7}
+                   L {themePix[a][0] - 7} {themePix[a][1]} Z"
                 fill={series[a]?.color}
                 stroke="#fff"
                 stroke-width="1.5"
               />
               <text
-                x={themePix[a][0] + 10}
+                x={themePix[a][0] + 12}
                 y={themePix[a][1] + 4}
                 font-size={11 / view.k}
               >{t.themeName}</text>
             </g>
           {/if}
-        {/each}
+        {/each}-->
       </g>
     </svg>
 
     <div class="hud">
+      <button class="hud-btn" onclick={() => zoomBy(ZOOM_FACTOR)} title="Zoom in" aria-label="Zoom in">＋</button>
+      <button class="hud-btn" onclick={() => zoomBy(1 / ZOOM_FACTOR)} title="Zoom out" aria-label="Zoom out">−</button>
+      <button class="hud-btn" onclick={resetView} title="Reset view">⤢</button>
       <span class="zoom-indicator">{view.k.toFixed(1)}×</span>
-      <button class="hud-btn" onclick={resetView} title="Reset view">⤢ Reset</button>
     </div>
   </div>
 
@@ -597,10 +652,6 @@
     pointer-events: all;
   }
 
-  circle {
-    transition: r 0.08s ease;
-  }
-
   .theme-node text {
     font-weight: 600;
     fill: #1f1b33;
@@ -618,7 +669,7 @@
     right: 10px;
     top: 10px;
     display: flex;
-    gap: 6px;
+    gap: 4px;
     align-items: center;
   }
 
@@ -632,13 +683,19 @@
   }
 
   .hud-btn {
-    font-size: 11px;
+    font-size: 14px;
+    line-height: 1;
     color: #1f1b33;
     background: rgba(255, 255, 255, 0.9);
     border: 1px solid #ecebf5;
     border-radius: 999px;
-    padding: 3px 10px;
+    width: 26px;
+    height: 26px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     cursor: pointer;
+    padding: 0;
   }
 
   .hud-btn:hover {
