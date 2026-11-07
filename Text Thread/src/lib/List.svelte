@@ -110,13 +110,13 @@
   
   <style>
     .panel {
-      max-width: 360px;
       background: #ffffff;
       border: 1px solid #ecebf5;
       border-radius: 14px;
       padding: 12px;
       font-family: ui-sans-serif, system-ui, sans-serif;
       box-shadow: 0 4px 24px rgba(109, 74, 255, 0.06);
+      height: -webkit-fill-available;
     }
   
     .filter-bar {
@@ -131,7 +131,7 @@
     }
   
     .filter-bar:focus-within {
-      border-color: #6d4aff;
+      border-color: var(--theme-color);
     }
   
     .icon {
@@ -200,8 +200,8 @@
     }
   
     .row.checked .checkbox {
-      background: #6d4aff;
-      border-color: #6d4aff;
+      background: var(--theme-color);
+      border-color: var(--theme-color);
       color: #fff;
     }
   
@@ -228,11 +228,11 @@
   
     .row.checked .spark rect {
         filter: brightness(80%);
-        fill: var(--theme-colour);
+        fill: var(--theme-color);
     }
   
     .spark rect {
-      fill: var(--theme-colour);
+      fill: var(--theme-color);
       shape-rendering: crispEdges;
     }
   
