@@ -1,0 +1,100 @@
+import Papa from 'papaparse'
+import { documentCsvLink, snippetCsvLink, themeCsvLink } from './links'
+import data, { creators } from './state-data.svelte';
+import type { Creator, Document, Snippet, Theme } from './types';
+
+interface CSVSnippet {
+  snippet_id: number;
+  doc_id: number;
+  doc_position: number;
+  text: string;
+  theme_scores: string;
+};
+
+interface CSVDocument
+{
+  doc_id: number;
+  title: string;
+  date: string;
+  creator: string;
+  text: string;
+  theme_scores: string;
+}
+
+interface CSVTheme
+{
+  id: string;
+  index: number;
+  themeName: string;
+}
+
+const parseCsv = async <CSVType, T>(csvLink: string, mapper: (x: CSVType) => T) => {
+  const text = await fetch(csvLink).then((r) => r.text());
+  const parseResults = Papa.parse<CSVType>(text, { header: true, dynamicTyping: true, skipEmptyLines: true });
+  const results = parseResults.data.map(mapper);
+
+  return results;
+}
+
+const snippetParser:(x: CSVSnippet) => Snippet = (csvSnippet: CSVSnippet) => {
+  return {
+    snippetId: csvSnippet.snippet_id,
+    documentId: csvSnippet.doc_id,
+    documentPosition: csvSnippet.doc_position,
+    text: csvSnippet.text,
+    themeScores: csvSnippet.theme_scores.split(',').map(x => Number(x)),
+  }
+};
+
+const documentParser: (x: CSVDocument) => [Creator, Document] = (csvDocument: CSVDocument) => {
+  const creator: Creator = {
+    id: 0,
+    name: csvDocument.creator,
+    documentIds: [csvDocument.doc_id]
+  };
+  
+  const document: Document = {
+    id: csvDocument.doc_id,
+    title: csvDocument.title,
+    date: new Date(csvDocument.date),
+    creatorId: csvDocument.doc_id,
+    text: csvDocument.text,
+    themeScores: csvDocument.theme_scores.split(',').map(x => Number(x)),
+  }
+
+  return [creator, document]
+};
+
+
+const themeParser:(x: CSVTheme) => Theme = (csvTheme: CSVTheme) => {
+  return {
+    id: csvTheme.id,
+    index: csvTheme.index,
+    themeName: csvTheme.themeName
+  }
+};
+
+(async () => {
+  if (!data.snippets) return;
+
+  data.snippets.push(...await parseCsv(snippetCsvLink, snippetParser));  
+  data.themes.push(...await parseCsv(themeCsvLink, themeParser));  
+  const creatorDocumentPairs = await parseCsv(documentCsvLink, documentParser);
+  data.documents.push(...creatorDocumentPairs.map(([_, document]) => document));
+  creatorDocumentPairs.forEach(([creator, document], index) => {
+    const foundCreatorIndex = data.creators.findIndex((creator2) => {
+      return creator.name == creator2.name;
+    });
+
+    if (foundCreatorIndex >= 0)
+    {
+      data.creators.at(foundCreatorIndex)!.documentIds.push(document.id);
+      data.documents.at(index)!.creatorId = data.creators.at(foundCreatorIndex)!.id;
+    }
+    else
+    {
+        creator.id = data.creators.length;
+        data.creators.push(creator);
+    }
+  });
+})();

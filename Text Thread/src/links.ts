@@ -1,7 +1,9 @@
 import svelteLogo from './assets/svelte.svg'
 import viteLogo from './assets/vite.svg'
 
-export const lloomCsvLink = './data/10_doc_LLooM_sample_NMS.csv';
+export const snippetCsvLink = './data/test_snippets.csv';
+export const documentCsvLink = './data/test_documents.csv';
+export const themeCsvLink = './data/test_themes.csv';
 
 export const documentationLinks = [
     {

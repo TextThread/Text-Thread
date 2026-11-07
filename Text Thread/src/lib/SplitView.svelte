@@ -3,11 +3,59 @@
   import type { Snippet } from 'svelte';
 
   interface Props {
+    width1?: number;
+    height1?: number;
+    width2?: number;
+    height2?: number;
     orientation?: 'horizontal' | 'vertical';
     first: Snippet;
     second: Snippet;
   }
-  let { orientation = 'horizontal', first, second }: Props = $props();
+  let { 
+    width1 = $bindable(0),
+    height1 = $bindable(0),
+    width2 = $bindable(0),
+    height2 = $bindable(0),
+    orientation = 'horizontal',
+    first,
+    second
+  }: Props = $props();
+
+  class Panel {
+    #first: boolean;
+
+    set width(value: number)
+    {
+      if ((this.#first && !swapped) || (!this.#first && swapped))
+      {
+        width1 = value;
+      }
+      else
+      {
+        width2 = value;
+      }
+    }
+
+    set height(value: number)
+    {
+      if ((this.#first && !swapped) || (!this.#first && swapped))
+      {
+        height1 = value;
+      }
+      else
+      {
+        height2 = value;
+      }
+    }
+
+    constructor(first:boolean)
+    {
+      this.#first = first;
+    }
+  }
+
+  let panel1 = new Panel(true);
+  let panel2 = new Panel(false);
 
   const MIN_PCT = 10;
   let containerEl: HTMLElement;
@@ -47,12 +95,8 @@
   }
 </script>
 
-<div class="split" bind:this={containerEl} data-orientation={orientation}>
-  <div class="pane" style="flex: {firstSize} 1 0%;">
-    <div class="pane-toolbar">
-        <button onclick={() => swapped = !swapped} title="Swap panels">⇄</button>
-        <button onclick={() => { firstSize = 50; swapped = false }} title="Reset">⟲</button>
-    </div>
+<div class="split" bind:this={containerEl} data-orientation={orientation} >
+  <div class="pane" style="flex: {firstSize} 1 0%;" bind:clientHeight={panel1.height} bind:clientWidth={panel1.width}>
     {#if swapped}{@render second()}{:else}{@render first()}{/if}
   </div>
 
@@ -62,17 +106,21 @@
     data-orientation={orientation}
     role="separator"
     aria-orientation={orientation === 'horizontal' ? 'vertical' : 'horizontal'}
-    tabindex="0"
     title="Drag to resize · double-click to swap"
     onpointerdown={onPointerDown}
     ondblclick={() => (swapped = !swapped)}
   ></div>
+  <div
+    class="pane-toolbar"
+    class:swapped={swapped}
+    style:left={orientation === 'horizontal' ? `calc(${firstSize}% - 30px)` : 'auto'}
+    style:top={orientation === 'vertical' ? `calc(${firstSize}% - 15px)` : 'auto'}
+  >
+    <button onclick={() => (swapped = !swapped)} title="Swap panels">⇄</button>
+    <button onclick={() => { firstSize = 50; swapped = false }} title="Reset">⟲</button>
+</div>
 
-  <div class="pane" style="flex: {100 - firstSize} 1 0%;">
-   <div class="pane-toolbar">
-        <button onclick={() => swapped = !swapped} title="Swap panels">⇄</button>
-        <button onclick={() => { firstSize = 50; swapped = false }} title="Reset">⟲</button>
-    </div>
+  <div class="pane" style="flex: {100 - firstSize} 1 0%;" bind:clientHeight={panel2.height} bind:clientWidth={panel2.width}>
     {#if swapped}{@render first()}{:else}{@render second()}{/if}
   </div>
 </div>
@@ -88,27 +136,38 @@
   .divider:hover, .divider.dragging { background: #6d4aff; }
   .divider[data-orientation='horizontal'] { cursor: col-resize; }
   .divider[data-orientation='vertical'] { cursor: row-resize; }
+  .divider:hover + .pane-toolbar, .divider.dragging + .pane-toolbar {
+    display: flex;
+  }
 
   .pane {
-  display: flex;
-  flex-direction: column;
-    }
-    .pane-toolbar {
     display: flex;
+    flex-direction: column;
+  }
+  .pane-toolbar {
+    display: none;
     gap: 4px;
     padding: 4px;
     background: #f5f5f5;
     border-bottom: 1px solid #ddd;
-    }
-    .pane-toolbar button {
+    align-self: center;
+    position: absolute;
+    z-index: 100;
+    right: 50%;
+  }
+  .pane-toolbar button {
     background: none;
     border: 1px solid #ccc;
     cursor: pointer;
     padding: 4px 8px;
     border-radius: 4px;
-    }
-    .pane-toolbar button:hover {
+    height: 30px;
+  }
+  .pane-toolbar button:hover {
     background: #6d4aff;
     color: white;
-    }
+  }
+.pane-toolbar:hover {
+  display: flex;
+}
 </style>

@@ -29,6 +29,8 @@
   let {
     documents,
     themes,
+    width = $bindable(720),
+    height = $bindable(480),
     /** Grid cell size in world px; refined up on zoom. */
     cell = 5,
     /** Minimum grid cell allowed after zoom refinement. */
@@ -56,6 +58,8 @@
   }: {
     documents: Document[];
     themes: Theme[];
+    width?: number;
+    height?: number;
     cell?: number;
     minCell?: number;
     bandwidth?: number;
@@ -71,8 +75,6 @@
     onSelectDoc?: (d: Document) => void;
   } = $props();
 
-  let width = $state(720);
-  let height = $state(480);
   $inspect(width);
 
   // ---------- math helpers ----------
@@ -507,15 +509,14 @@
   const fmtScore = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2));
 </script>
 
-<div class="topo-wrap" style="width:{width}px">
+<div class="topo-wrap" style:width={`${width}px`} style:height={`${height}px`} >
   <div class="canvas-frame">
     <svg
       bind:this={svgEl}
-      {width}
-      {height}
-      bind:clientHeight={height}
-      bind:clientWidth={width}
-      viewBox="0 0 {width} {height}"
+      style:width={`${width}px`}
+      style:height={`${height}px`}
+      
+      viewBox="0 0 auto auto"
       role="img"
       aria-label="Zoomable value-shaded topographic document map"
       onmousemove={onMove}
@@ -704,7 +705,8 @@
   }
 
   .legend {
-    display: flex;
+    /* display: flex; */
+    display: none;
     flex-wrap: wrap;
     gap: 6px;
     margin-top: 8px;
