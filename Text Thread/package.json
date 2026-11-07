@@ -13,6 +13,11 @@
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@tsconfig/svelte": "^5.0.8",
     "@types/d3": "^7.4.3",
+    "@types/d3-array": "^3.2.2",
+    "@types/d3-contour": "^3.0.6",
+    "@types/d3-geo": "^3.1.1",
+    "@types/d3-selection": "^3.0.12",
+    "@types/d3-zoom": "^3.0.9",
     "@types/node": "^24.19.2",
     "@types/papaparse": "^5.5.2",
     "svelte": "^5.57.2",
@@ -22,6 +27,11 @@
   },
   "dependencies": {
     "d3": "^7.9.0",
+    "d3-array": "^3.2.5",
+    "d3-contour": "^4.0.3",
+    "d3-geo": "^3.1.2",
+    "d3-selection": "^3.0.1",
+    "d3-zoom": "^3.0.1",
     "papaparse": "^5.7.0"
   }
 }
