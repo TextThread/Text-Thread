@@ -1,26 +1,36 @@
 <script lang="ts">
-  // TopoDocMap — value-shaded topographic scatter for documents × themes,
-  // following Zhang et al. (IEEE TVCG 2023). Positions are generated
-  // automatically: documents AND themes are embedded together via the DCM's
-  // fused distance matrix (doc-doc, theme-theme, doc-theme) with classical
-  // (Torgerson) MDS, so themes land near documents that score high in them.
+  // TopoDocMap with pan & zoom — value-shaded topographic document map
+  // (Zhang et al., IEEE TVCG 2023, Fig. 4c style), now rendered as a zoomable
+  // "map": drag to pan, scroll/pinch to zoom, double-click to zoom in.
+  // Positions are generated automatically via the DCM fused distance matrix +
+  // classical MDS (docs and themes embedded together).
   //
-  // Dependencies: d3-contour, d3-geo.
+  // Zoom strategy: the value field is gridded in world coordinates and
+  // iso-contoured as SVG vectors, so bands stay crisp under any transform.
+  // When the user settles on a zoom level, the grid is re-rasterized at a
+  // finer resolution matched to the zoom factor (debounced), keeping contours
+  // detailed without recomputing every frame.
 
   import { contours } from 'd3-contour';
   import { geoPath } from 'd3-geo';
+  import { zoom as d3zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom';
+  import { select } from 'd3-selection';
+  import { onMount } from 'svelte';
   import type { Document, Theme } from '../types';
 
   const PALETTE = ['#6d4aff', '#00a6a0', '#e2574c', '#d98e04', '#3b7dd8', '#b04ac7'];
+  const MAX_CELLS = 600_000;
 
   let {
     documents,
     themes,
     width = 720,
     height = 480,
-    /** Grid cell size in px (smaller = finer contours, more compute). */
+    /** Base grid cell size in world px; refined up on zoom. */
     cell = 5,
-    /** Base kernel sigma in px (scaled to the fitted viewport). */
+    /** Minimum grid cell allowed after zoom refinement. */
+    minCell = 0.8,
+    /** Base kernel sigma as a fraction of min(width, height). */
     bandwidth = 0.09,
     /** Number of iso-levels per theme. */
     levels = 7,
@@ -31,6 +41,7 @@
     showStrokes = true,
     pointColor = '#2b2740',
     pointRadius = 3.2,
+    maxZoom = 12,
     onSelectDoc,
   }: {
     documents: Document[];
@@ -38,6 +49,7 @@
     width?: number;
     height?: number;
     cell?: number;
+    minCell?: number;
     bandwidth?: number;
     levels?: number;
     adaptive?: boolean;
@@ -45,10 +57,11 @@
     showStrokes?: boolean;
     pointColor?: string;
     pointRadius?: number;
+    maxZoom?: number;
     onSelectDoc?: (d: Document) => void;
   } = $props();
 
-  // ---------- small math helpers ----------
+  // ---------- math helpers ----------
 
   const DARK_TARGET = [18, 16, 28];
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -82,7 +95,6 @@
     return denom > 1e-12 ? sab / denom : 0;
   }
 
-  // Jacobi eigenvalue decomposition for symmetric matrices.
   function jacobiEigen(input: number[][]): { values: number[]; vectors: number[][] } {
     const n = input.length;
     const A = input.map((r) => [...r]);
@@ -123,7 +135,7 @@
     return { values: A.map((r, i) => r[i]), vectors: V };
   }
 
-  // ---------- 1. normalize score matrix (per theme, min-max to [0,1]) ----------
+  // ---------- 1. normalized score matrix ----------
 
   const normScores = $derived.by(() => {
     const nD = documents.length;
@@ -148,9 +160,7 @@
     return out;
   });
 
-  // ---------- 2. fused distance matrix (docs + themes), DCM-style ----------
-  // doc-doc: euclidean between score vectors  |  theme-theme: 1 - correlation
-  // doc-theme: (1 - value) "significance distance" (small = high affinity)
+  // ---------- 2. fused distance matrix (docs + themes) ----------
 
   const fusedDist = $derived.by(() => {
     const nD = documents.length;
@@ -158,7 +168,6 @@
     const N = nD + nT;
     const D: number[][] = Array.from({ length: N }, () => Array(N).fill(0));
     if (!N) return D;
-
     for (let i = 0; i < nD; i++) {
       for (let j = i + 1; j < nD; j++) {
         let s = 0;
@@ -185,7 +194,7 @@
     return D;
   });
 
-  // ---------- 3. classical MDS → raw x/y for docs and themes ----------
+  // ---------- 3. classical MDS embedding ----------
 
   const embedded = $derived.by(() => {
     const D = fusedDist;
@@ -196,7 +205,6 @@
         themes: Array.from({ length: themes.length }, () => [0, 0] as [number, number]),
       };
     }
-    // squared distance matrix, double-centered: B = -0.5 J D² J
     const J = Array.from({ length: N }, () => Array(N).fill(0));
     for (let i = 0; i < N; i++)
       for (let j = 0; j < N; j++) J[i][j] = (i === j ? 1 : 0) - 1 / N;
@@ -210,7 +218,6 @@
       }
     }
     const { values, vectors } = jacobiEigen(B);
-    // top-2 eigenvectors by eigenvalue
     const order = values.map((v, i) => [v, i] as const).sort((a, b) => b[0] - a[0]);
     const [l1, i1] = order[0] ?? [0, 0];
     const [l2, i2] = order[1] ?? [0, 0];
@@ -222,7 +229,7 @@
     return { docs: coords.slice(0, nD), themes: coords.slice(nD) };
   });
 
-  // ---------- 4. fit joint space to viewport ----------
+  // ---------- 4. fit to world (= base viewport) coordinates ----------
 
   const PAD = 18;
   const fit = $derived.by(() => {
@@ -247,7 +254,7 @@
   const docPix = $derived(embedded.docs.map((c) => fit.pt(c)));
   const themePix = $derived(embedded.themes.map((c) => fit.pt(c)));
 
-  // ---------- 5. series + interactivity ----------
+  // ---------- 5. series / legend ----------
 
   const series = $derived(
     themes.map((t, a) => ({
@@ -264,7 +271,47 @@
     hidden = hidden.includes(key) ? hidden.filter((k) => k !== key) : [...hidden, key];
   }
 
-  // adaptive kernel sizes in pixels
+  // ---------- 6. pan / zoom ----------
+
+  let svgEl: SVGSVGElement | undefined = $state();
+  let zb: ZoomBehavior<SVGSVGElement, unknown> | undefined = $state();
+  let view = $state({ k: 1, x: 0, y: 0 });
+
+  onMount(() => {
+    const sel = select(svgEl!);
+    zb = d3zoom<SVGSVGElement, unknown>()
+      .scaleExtent([1, maxZoom])
+      // constrain panning to the content rectangle
+      .translateExtent([
+        [0, 0],
+        [width, height],
+      ])
+      .on('zoom', (e: any) => {
+        const t = e.transform;
+        view = { k: t.k, x: t.x, y: t.y };
+      });
+    sel.call(zb);
+    return () => sel.on('.zoom', null);
+  });
+
+  function resetView() {
+    if (svgEl) select(svgEl).transition?.duration?.(0);
+    if (svgEl) select(svgEl).call(zb!.transform, zoomIdentity);
+    view = { k: 1, x: 0, y: 0 };
+  }
+
+  // Debounced grid refinement matched to the current zoom level
+  let effCell = $state(cell);
+  $effect(() => {
+    const k = view.k;
+    const pending = setTimeout(() => {
+      effCell = clamp(cell / k, minCell, cell);
+    }, 280);
+    return () => clearTimeout(pending);
+  });
+
+  // ---------- 7. adaptive kernels (world units) ----------
+
   const sigmas = $derived.by(() => {
     const pts = docPix;
     const n = pts.length;
@@ -284,14 +331,22 @@
     return dAvg.map((d) => clamp(base * (d / med), base * 0.4, base * 1.8));
   });
 
-  // ---------- 6. contour bands per theme ----------
+  // ---------- 8. contour bands over the (refined) world grid ----------
 
   const bandGroups = $derived.by(() => {
     const pts = docPix;
     if (!pts.length || !visibleSeries.length) return [];
 
-    const nx = Math.max(2, Math.ceil(width / cell));
-    const ny = Math.max(2, Math.ceil(height / cell));
+    // honor the global cell budget: coarsen if zoomed into a huge grid
+    let c = effCell;
+    const guard = () => {
+      const nxg = Math.ceil(width / c), nyg = Math.ceil(height / c);
+      if (nxg * nyg > MAX_CELLS) c *= Math.sqrt((nxg * nyg) / MAX_CELLS);
+    };
+    guard(); guard();
+
+    const nx = Math.max(2, Math.ceil(width / c));
+    const ny = Math.max(2, Math.ceil(height / c));
     const pg = geoPath();
 
     return visibleSeries.map((s) => {
@@ -302,9 +357,9 @@
       const radii = sigmas.map((sg) => 3 * sg);
       const maxR = Math.max(...radii, 1);
       for (let gy = 0; gy < ny; gy++) {
-        const py = (gy + 0.5) * cell;
+        const py = (gy + 0.5) * c;
         for (let gx = 0; gx < nx; gx++) {
-          const px = (gx + 0.5) * cell;
+          const px = (gx + 0.5) * c;
           let num = 0, den = 0;
           for (let i = 0; i < pts.length; i++) {
             const dx = pts[i][0] - px;
@@ -340,38 +395,44 @@
       const cs = contours().size([nx, ny]).thresholds(uniq)(field);
       return {
         series: s,
-        bands: cs.map((c: any, i: any) => ({
-          d: pg(c) ?? '',
+        bands: cs.map((ct: any, i: any) => ({
+          d: pg(ct) ?? '',
           fill: shade(s.color, (i + 1) / (cs.length + 1)),
         })),
       };
     });
   });
 
-  // ---------- hover / selection ----------
+  // ---------- 9. hover / selection (in world coords via inverse transform) ----------
 
-  let svgEl: SVGSVGElement | undefined = $state();
   let hoverIdx: number | null = $state(null);
   let hoverTheme: number | null = $state(null);
   let mouse: { x: number; y: number } | null = $state(null);
+  let downAt: { x: number; y: number } | null = null;
+
+  function toWorld(mx: number, my: number): [number, number] {
+    return [(mx - view.x) / view.k, (my - view.y) / view.k];
+  }
 
   function onMove(e: MouseEvent) {
     if (!svgEl || !documents.length) return;
     const r = svgEl.getBoundingClientRect();
-    mouse = {
-      x: (e.clientX - r.left) * (width / r.width),
-      y: (e.clientY - r.top) * (height / r.height),
-    };
-    let best = -1, bestD = 400;
+    const mx = (e.clientX - r.left) * (width / r.width);
+    const my = (e.clientY - r.top) * (height / r.height);
+    mouse = { x: mx, y: my };
+    const [wx, wy] = toWorld(mx, my);
+    const snap = 20 / view.k; // world-unit snap radius ~ constant screen px
+    const snap2 = snap * snap;
+    let best = -1, bestD = snap2;
     for (let i = 0; i < docPix.length; i++) {
-      const d = (docPix[i][0] - mouse.x) ** 2 + (docPix[i][1] - mouse.y) ** 2;
+      const d = (docPix[i][0] - wx) ** 2 + (docPix[i][1] - wy) ** 2;
       if (d < bestD) { bestD = d; best = i; }
     }
     hoverIdx = best >= 0 ? best : null;
     if (hoverIdx === null) {
-      let bt = -1, btd = 300;
+      let bt = -1, btd = snap2;
       for (let a = 0; a < themePix.length; a++) {
-        const d = (themePix[a][0] - mouse.x) ** 2 + (themePix[a][1] - mouse.y) ** 2;
+        const d = (themePix[a][0] - wx) ** 2 + (themePix[a][1] - wy) ** 2;
         if (d < btd) { btd = d; bt = a; }
       }
       hoverTheme = bt >= 0 ? bt : null;
@@ -380,73 +441,94 @@
     }
   }
 
-  function onClick() {
-    if (hoverIdx !== null && onSelectDoc) onSelectDoc(documents[hoverIdx]);
+  function onDown(e: MouseEvent) {
+    downAt = { x: e.clientX, y: e.clientY };
+  }
+
+  function onUp(e: MouseEvent) {
+    // only treat as a click (not a drag) if the pointer barely moved
+    const isClick =
+      downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 5;
+    downAt = null;
+    if (isClick && hoverIdx !== null && onSelectDoc) onSelectDoc(documents[hoverIdx]);
   }
 
   const fmtDate = (d: Date) =>
     d instanceof Date && !isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : '';
-
-  const fmtScore = (v: number) =>
-    Number.isInteger(v) ? String(v) : v.toFixed(2);
+  const fmtScore = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2));
 </script>
 
 <div class="topo-wrap" style="width:{width}px">
-  <svg
-    bind:this={svgEl}
-    {width}
-    {height}
-    viewBox="0 0 {width} {height}"
-    role="img"
-    aria-label="Value-shaded topographic document map"
-    onmousemove={onMove}
-    onmouseleave={() => { hoverIdx = null; hoverTheme = null; mouse = null; }}
-    onclick={onClick}
-  >
-    {#each bandGroups as g (g.series.key)}
-      <g transform="scale({cell})" style="mix-blend-mode: multiply">
-        {#each g.bands as b, i (i)}
-          <path
-            d={b.d}
-            fill={b.fill}
-            fill-opacity={bandOpacity}
-            stroke={showStrokes ? b.fill : 'none'}
-            stroke-opacity={showStrokes ? 0.45 : 0}
-            stroke-width="1"
-            vector-effect="non-scaling-stroke"
-          />
+  <div class="canvas-frame">
+    <svg
+      bind:this={svgEl}
+      {width}
+      {height}
+      viewBox="0 0 {width} {height}"
+      role="img"
+      aria-label="Zoomable value-shaded topographic document map"
+      onmousemove={onMove}
+      onmousedown={onDown}
+      onmouseup={onUp}
+      onmouseleave={() => { hoverIdx = null; hoverTheme = null; mouse = null; downAt = null; }}
+    >
+      <!-- everything below lives in world coordinates -->
+      <g transform="translate({view.x},{view.y}) scale({view.k})">
+        {#each bandGroups as g (g.series.key)}
+          <g transform="scale({effCell})" style="mix-blend-mode: multiply">
+            {#each g.bands as b, i (i)}
+              <path
+                d={b.d}
+                fill={b.fill}
+                fill-opacity={bandOpacity}
+                stroke={showStrokes ? b.fill : 'none'}
+                stroke-opacity={showStrokes ? 0.45 : 0}
+                stroke-width="1"
+                vector-effect="non-scaling-stroke"
+              />
+            {/each}
+          </g>
+        {/each}
+
+        {#each documents as _, i}
+          <circle
+            cx={docPix[i]?.[0]}
+            cy={docPix[i]?.[1]}
+            r={pointRadius / view.k}
+            fill={hoverIdx === i ? '#6d4aff' : pointColor}
+          >
+            <title>{documents[i].title}</title>
+          </circle>
+        {/each}
+
+        {#each themes as t, a}
+          {#if themePix[a]}
+            <g class:hot={hoverTheme === a} class="theme-node">
+              <path
+                d="M {themePix[a][0]} {themePix[a][1] - 6}
+                   L {themePix[a][0] + 6} {themePix[a][1]}
+                   L {themePix[a][0]} {themePix[a][1] + 6}
+                   L {themePix[a][0] - 6} {themePix[a][1]} Z"
+                fill={series[a]?.color}
+                stroke="#fff"
+                stroke-width="1.5"
+              />
+              <text
+                x={themePix[a][0] + 10}
+                y={themePix[a][1] + 4}
+                font-size={11 / view.k}
+              >{t.themeName}</text>
+            </g>
+          {/if}
         {/each}
       </g>
-    {/each}
+    </svg>
 
-    {#each documents as doc, i}
-      <circle
-        cx={docPix[i]?.[0]}
-        cy={docPix[i]?.[1]}
-        r={hoverIdx === i ? pointRadius * 1.5 : pointRadius}
-        fill={hoverIdx === i ? '#6d4aff' : pointColor}
-      >
-        <title>{doc.title}</title>
-      </circle>
-    {/each}
-
-    {#each themes as t, a}
-      {#if themePix[a]}
-        <g class:hot={hoverTheme === a} class="theme-node">
-          <path
-            d="M {themePix[a][0]} {themePix[a][1] - 6}
-               L {themePix[a][0] + 6} {themePix[a][1]}
-               L {themePix[a][0]} {themePix[a][1] + 6}
-               L {themePix[a][0] - 6} {themePix[a][1]} Z"
-            fill={series[a]?.color}
-            stroke="#fff"
-            stroke-width="1.5"
-          />
-          <text x={themePix[a][0] + 10} y={themePix[a][1] + 4}>{t.themeName}</text>
-        </g>
-      {/if}
-    {/each}
-  </svg>
+    <div class="hud">
+      <span class="zoom-indicator">{view.k.toFixed(1)}×</span>
+      <button class="hud-btn" onclick={resetView} title="Reset view">⤢ Reset</button>
+    </div>
+  </div>
 
   <div class="legend">
     {#each series as s (s.key)}
@@ -493,20 +575,33 @@
     color: #1f1b33;
   }
 
+  .canvas-frame {
+    position: relative;
+  }
+
   svg {
     display: block;
     background: #fdfdff;
     border: 1px solid #ecebf5;
     border-radius: 12px;
+    cursor: grab;
+    touch-action: none; /* let d3-zoom handle touch gestures */
+  }
+
+  svg:active {
+    cursor: grabbing;
+  }
+
+  circle,
+  .theme-node {
+    pointer-events: all;
   }
 
   circle {
-    cursor: pointer;
-    transition: r 0.1s ease;
+    transition: r 0.08s ease;
   }
 
   .theme-node text {
-    font-size: 11px;
     font-weight: 600;
     fill: #1f1b33;
     paint-order: stroke;
@@ -516,6 +611,39 @@
 
   .theme-node.hot text {
     fill: #6d4aff;
+  }
+
+  .hud {
+    position: absolute;
+    right: 10px;
+    top: 10px;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .zoom-indicator {
+    font-size: 11px;
+    color: #8a84a3;
+    background: rgba(255, 255, 255, 0.85);
+    border: 1px solid #ecebf5;
+    border-radius: 999px;
+    padding: 3px 8px;
+  }
+
+  .hud-btn {
+    font-size: 11px;
+    color: #1f1b33;
+    background: rgba(255, 255, 255, 0.9);
+    border: 1px solid #ecebf5;
+    border-radius: 999px;
+    padding: 3px 10px;
+    cursor: pointer;
+  }
+
+  .hud-btn:hover {
+    border-color: #6d4aff;
+    color: #6d4aff;
   }
 
   .legend {
