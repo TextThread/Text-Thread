@@ -5,8 +5,11 @@
   import LinePlot from './lib/LinePlot.svelte'
   import SplitView from './lib/SplitView.svelte'
   import Panel from './lib/Panel.svelte'
+  import PDFViewer from './lib/PDFViewer.svelte'
+  import ThemeSmallMultiples from './lib/ThemeSmallMultiples.svelte'
+  import ThemeComparisonChart from './lib/ThemeComparisonChart.svelte'
   import List, { type ListItem } from './lib/List.svelte'
-  import { creators, documents, themes } from './state-data.svelte'
+  import { creators, documents, themes, snippets } from './state-data.svelte'
   import ShadedContourScatterPlot from './lib/ShadedContourScatterPlot.svelte'
 
   const PANELS = {
@@ -59,23 +62,30 @@
 >
   <SplitView orientation="horizontal">
     {#snippet first()}
-      <Panel />
+      <PDFViewer url="./documents/InfoVis Project Proposal.pdf" />
     {/snippet}
     {#snippet second()}
       <SplitView orientation="vertical" bind:width1={panelSizes[PANELS.CONTOUR].width} bind:height1={panelSizes[PANELS.CONTOUR].height}>
         {#snippet first()}
-          <ShadedContourScatterPlot 
-            bind:width={panelSizes[PANELS.CONTOUR].width}
-            bind:height={panelSizes[PANELS.CONTOUR].height}
-            documents={documents}
-            themes={themes}
-            onSelectDoc={onSelectScatterItem}
-          />
+          <SplitView orientation="horizontal">
+            {#snippet first()}
+            <ShadedContourScatterPlot 
+              bind:width={panelSizes[PANELS.CONTOUR].width}
+              bind:height={panelSizes[PANELS.CONTOUR].height}
+              documents={documents}
+              themes={themes}
+              onSelectDoc={onSelectScatterItem}
+            />
+            {/snippet}
+            {#snippet second()}
+              <ThemeSmallMultiples selectedDocument={{ id: 0, title: '' }} {snippets} {themes} />
+            {/snippet}
+          </SplitView>
         {/snippet}
         {#snippet second()}
           <SplitView orientation="horizontal">
-            {#snippet first()}<List bind:items={list_items} --theme-color='#6d4aff' />{/snippet}
-            {#snippet second()}<LinePlot data={d}/>{/snippet}
+            {#snippet first()}<List bind:items={list_items} {themes} --theme-color='#6d4aff' />{/snippet}
+            {#snippet second()}<ThemeComparisonChart checkedCreators={creators} {themes}/>{/snippet}
           </SplitView>
         {/snippet}
       </SplitView>
