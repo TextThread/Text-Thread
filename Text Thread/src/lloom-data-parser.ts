@@ -50,7 +50,8 @@ const documentParser: (x: CSVDocument) => [Creator, Document] = (csvDocument: CS
   const creator: Creator = {
     id: 0,
     name: csvDocument.creator,
-    documentIds: [csvDocument.doc_id]
+    documentIds: [csvDocument.doc_id],
+    themeScores: []
   };
   
   const document: Document = {
@@ -70,7 +71,7 @@ const themeParser:(x: CSVTheme) => Theme = (csvTheme: CSVTheme) => {
   return {
     id: csvTheme.id,
     index: csvTheme.index,
-    themeName: csvTheme.themeName
+    themeName: csvTheme.themeName,
   }
 };
 
@@ -80,8 +81,12 @@ const themeParser:(x: CSVTheme) => Theme = (csvTheme: CSVTheme) => {
   data.snippets.push(...await parseCsv(snippetCsvLink, snippetParser));  
   data.themes.push(...await parseCsv(themeCsvLink, themeParser));  
   const creatorDocumentPairs = await parseCsv(documentCsvLink, documentParser);
+  console.log("1");
   data.documents.push(...creatorDocumentPairs.map(([_, document]) => document));
+  console.log("2");
+  const creatorCounter: Record<number, number> = {};
   creatorDocumentPairs.forEach(([creator, document], index) => {
+    console.log(`Parsing document: ${document.title}`);
     const foundCreatorIndex = data.creators.findIndex((creator2) => {
       return creator.name == creator2.name;
     });
@@ -90,11 +95,23 @@ const themeParser:(x: CSVTheme) => Theme = (csvTheme: CSVTheme) => {
     {
       data.creators.at(foundCreatorIndex)!.documentIds.push(document.id);
       data.documents.at(index)!.creatorId = data.creators.at(foundCreatorIndex)!.id;
+      
+      creatorCounter[creator.id]++;
+      const m = creatorCounter[creator.id];
+      const y = (w: number, x_m: number) => (1/m)*((m - 1) * w + x_m);
+      console.log(creator);
+      creator.themeScores.forEach((themeScore, i) => {
+
+        const w = data.creators.at(foundCreatorIndex)!.themeScores[i];
+        data.creators.at(foundCreatorIndex)!.themeScores[i] = y(w, themeScore);
+      });
     }
     else
     {
         creator.id = data.creators.length;
         data.creators.push(creator);
+        creatorCounter[creator.id] = 0;
     }
+    creator.id
   });
 })();

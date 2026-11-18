@@ -19,6 +19,7 @@ export interface Creator {
     id: number;
     name: string;
     documentIds: number[];
+    themeScores: number[];
 }
 
 export interface Theme {
