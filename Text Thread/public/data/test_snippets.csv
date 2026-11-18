@@ -1,3 +1,5 @@
 snippet_id,doc_id,doc_position,text,theme_scores
-0,0,2,"it ws the worst of mimes","0.75,0.5,0.25"
-1,1,1,"Lorem Ipsum is simply dummy text of the printing and typesetting industry","0,1,0.25"
+0,0,0,"it ws the worst of mimes","0.75,0.5,0.25, 0.5, 0.25"
+1,0,1,"it ws the worst of mimes","0.5,0.25,0.5, 0.25, 0.75"
+2,0,2,"it ws the worst of mimes","0,0.5,0.5, 0.75, 1"
+3,1,1,"Lorem Ipsum is simply dummy text of the printing and typesetting industry","0,1,0.25, 1, 0"
