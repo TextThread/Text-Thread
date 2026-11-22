@@ -56,7 +56,7 @@ const documentParser: (x: CSVDocument) => [Creator, Document] = (csvDocument: CS
   
   const document: Document = {
     id: csvDocument.doc_id,
-    title: csvDocument.title,
+    name: csvDocument.title,
     date: new Date(csvDocument.date),
     creatorId: csvDocument.doc_id,
     text: csvDocument.text,
@@ -86,7 +86,7 @@ const themeParser:(x: CSVTheme) => Theme = (csvTheme: CSVTheme) => {
   console.log("2");
   const creatorCounter: Record<number, number> = {};
   creatorDocumentPairs.forEach(([creator, document], index) => {
-    console.log(`Parsing document: ${document.title}`);
+    console.log(`Parsing document: ${document.name}`);
     const foundCreatorIndex = data.creators.findIndex((creator2) => {
       return creator.name == creator2.name;
     });

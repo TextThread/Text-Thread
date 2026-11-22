@@ -550,7 +550,7 @@
             fill={hoverIdx === i ? '#6d4aff' : pointColor}
             onclick={() => onSelectDoc(doc)}
           >
-            <title>{doc.title}</title>
+            <title>{doc.name}</title>
           </circle>
         {/each}
 
@@ -605,7 +605,7 @@
       class="tooltip"
       style="left:{clamp(mouse.x + 12, 4, width - 170)}px; top:{Math.max(mouse.y - 10, 4)}px"
     >
-      <strong>{doc.title}</strong>
+      <strong>{doc.name}</strong>
       <div class="meta">{fmtDate(doc.date)}</div>
       {#each themes as t, a}
         {#if doc.themeScores[t.index] !== undefined}

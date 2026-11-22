@@ -8,7 +8,7 @@ export interface Snippet {
 
 export interface Document {
     id: number;
-    title: string;
+    name: string;
     date: Date;
     creatorId: number;
     text: string;
@@ -27,3 +27,17 @@ export interface Theme {
     index: number;
     themeName: string;
 }
+
+export interface Size {
+    width: number;
+    height: number;
+}
+
+export type SelectableBase = Document | Creator;
+export type SelectableType = 'document' | 'creator';
+
+const SELECTABLE_TYPE = {
+    DOCUMENT: 'document',
+    CREATOR: 'creator',
+  }
+
