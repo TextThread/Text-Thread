@@ -91,6 +91,11 @@
     size2 = size1Temp;
   }
 
+  const onReset = () => {
+    firstSize = 50;
+    swapped = false;
+  }
+
   function onPointerDown(e: PointerEvent) {
     e.preventDefault();
     const el = e.currentTarget as HTMLElement;
@@ -148,7 +153,7 @@
     bind:this={toolbar}
   >
     <button onclick={onSwap} title="Swap panels">⇄</button>
-    <button onclick={() => { firstSize = 50; swapped = false }} title="Reset">⟲</button>
+    <button onclick={onReset} title="Reset">⟲</button>
 </div>
 
   <div class="pane" style="flex: {100 - firstSize} 1 0%;" bind:clientHeight={panel2.height} bind:clientWidth={panel2.width}>
