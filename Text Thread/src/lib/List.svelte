@@ -202,8 +202,6 @@
         });
     });
 
-    $inspect(filteredSorted);
-
     function toggle(item: ListItem) {
         item.checked = !item.checked;
     }

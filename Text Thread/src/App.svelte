@@ -43,8 +43,6 @@
     return mode.selectableMode == 'creator' ? [documentList, creatorList] : [creatorList, documentList]
   });
 
-  $inspect(panelSizes);
-
   const onSelectListItem = (item: ListItem) => {
     item.checked = !item.checked;
   }
