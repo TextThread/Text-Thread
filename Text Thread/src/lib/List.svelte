@@ -1,12 +1,9 @@
 <script lang="ts">
-    import type { Creator, Document, Theme } from "../types";
+    import type { Theme, ListItem } from "../types";
+    import { themes, mode } from '../state-data.svelte'
 
-    export interface ListItem {
-        id: string | number;
-        label: string;
-        checked: boolean;
-        /** Tiny data series for the right-aligned micro bar chart */
-        values?: number[];
+    interface Props {
+        items?: ListItem[];
     }
 
     interface FilterState<T> {
@@ -26,12 +23,8 @@
     const THRESHOLDS = [0, 0.25, 0.5, 0.75, 1];
 
     let {
-        items = $bindable([] as ListItem[]),
-        themes = [],
-    }: {
-        items?: ListItem[];
-        themes?: Theme[];
-    } = $props();
+        items = $bindable([]),
+    }: Props = $props();
 
     // ---------- filter state ----------
 
@@ -42,7 +35,6 @@
     $inspect(filters);
     let filter = $state("");
     let filterActive = $state(true);
-    let sortActive = $state(false);
     let currentFilterId = $state(0);
     let nextFilterId = $derived(currentFilterId+1);
     let sortState: SortState = $state({ sortType: undefined, sortReference: undefined, sortTheme: undefined });
@@ -162,13 +154,12 @@
 
     const filtered = $derived(
         items.filter((item) =>
-            item.label.toLowerCase().includes(filter.trim().toLowerCase()),
+            item.name.toLowerCase().includes(filter.trim().toLowerCase()),
         ),
     );
 
     const filteredSorted = $derived.by(() => {
         if (sortState.sortType == undefined) {
-            console.log("here");
             return filtered;
         }
 
@@ -181,7 +172,7 @@
 
             $inspect(sortState);
             return filtered.toSorted((filtered1, filtered2) => {
-                return filtered2.values![sortStateIndex] - filtered1.values![sortStateIndex];
+                return filtered2.themeScores![sortStateIndex] - filtered1.themeScores![sortStateIndex];
             });
         }
 
@@ -196,7 +187,7 @@
             const dot = (a: number[], b: number[]) => a.map((x, i) => a[i] * b[i]).reduce((m, n) => m + n);
             return dot(x, y) / (xMagnitude * yMagnitude);
         }
-        const referenceThemeScores = sortState.sortReference?.values;
+        const referenceThemeScores = sortState.sortReference?.themeScores;
 
         if (referenceThemeScores == undefined)
         {
@@ -204,8 +195,8 @@
         }
 
         filtered.toSorted((filtered1, filtered2) => {
-            const f1Distance = cosineDistance(filtered1.values!, referenceThemeScores);
-            const f2Distance = cosineDistance(filtered2.values!, referenceThemeScores);
+            const f1Distance = cosineDistance(filtered1.themeScores!, referenceThemeScores);
+            const f2Distance = cosineDistance(filtered2.themeScores!, referenceThemeScores);
 
             return f1Distance - f2Distance;
         });
@@ -219,7 +210,7 @@
 
     function view(item: ListItem) {
         const h = 16;
-        const w = (item.values?.length ?? 0) * (BAR_W + GAP);
+        const w = (item.themeScores?.length ?? 0) * (BAR_W + GAP);
         return { w, h };
     }
 
@@ -283,7 +274,7 @@
                 aria-label="Sort field"
             >
                 {#each filtered as f (f.id)}
-                    <option value={f.id}>{f.label}</option>
+                    <option value={f.id}>{f.name}</option>
                 {/each}
             </select>
             <button
@@ -408,53 +399,55 @@
         {checkedCount}/{items.length} selected
     </footer>
 
-    <ul class="list">
-        {#each filteredSorted as item (item.id)}
-            <li>
-                <button
-                    class="row"
-                    class:checked={item.checked}
-                    onclick={() => toggle(item)}
-                >
-                    <span class="checkbox" aria-hidden="true">
-                        {#if item.checked}
-                            <svg
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="3"
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                            >
-                                <path d="M5 13l4 4L19 7" />
-                            </svg>
-                        {/if}
-                    </span>
-                    <span class="label">{item.label}</span>
-                    {#if item.values && item.values.length > 0}
-                        <span
-                            class="spark"
-                            role="img"
-                            aria-label="activity trend"
-                        >
-                            <svg width={view(item).w} height={view(item).h}>
-                                {#each item.values as v, i}
-                                    <rect
-                                        x={i * (BAR_W + GAP)}
-                                        y={barY(v, item.values)}
-                                        width={BAR_W}
-                                        height={barH(v, item.values)}
-                                    />
-                                {/each}
-                            </svg>
+    <div class="list-container">
+        <ul class="list">
+            {#each filteredSorted as item (`${item.id}${mode.selectableMode}`)}
+                <li>
+                    <button
+                        class="row"
+                        class:checked={item.checked}
+                        onclick={() => toggle(item)}
+                    >
+                        <span class="checkbox" aria-hidden="true">
+                            {#if item.checked}
+                                <svg
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="3"
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                >
+                                    <path d="M5 13l4 4L19 7" />
+                                </svg>
+                            {/if}
                         </span>
-                    {/if}
-                </button>
-            </li>
-        {:else}
-            <li class="empty">No matches</li>
-        {/each}
-    </ul>
+                        <span class="label">{item.name}</span>
+                        {#if item.themeScores && item.themeScores.length > 0}
+                            <span
+                                class="spark"
+                                role="img"
+                                aria-label="activity trend"
+                            >
+                                <svg width={view(item).w} height={view(item).h}>
+                                    {#each item.themeScores as v, i}
+                                        <rect
+                                            x={i * (BAR_W + GAP)}
+                                            y={barY(v, item.themeScores)}
+                                            width={BAR_W}
+                                            height={barH(v, item.themeScores)}
+                                        />
+                                    {/each}
+                                </svg>
+                            </span>
+                        {/if}
+                    </button>
+                </li>
+            {:else}
+                <li class="empty">No matches</li>
+            {/each}
+        </ul>
+    </div>
 </div>
 
 <style>
@@ -510,6 +503,11 @@
         display: flex;
         flex-direction: column;
         gap: 4px;
+    }
+
+    .list-container {
+        overflow-y: scroll;
+        height: 100%;
     }
 
     .row {

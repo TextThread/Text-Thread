@@ -21,65 +21,10 @@
 <script lang="ts">
     import { scaleLinear } from "d3-scale";
     import { line } from "d3-shape";
-    import type { Theme, Snippet } from '../types'
+    import type { Theme, Snippet, Size, SelectableBase, Scored } from '../types'
+    import { documents, themes, snippets } from "../state-data.svelte";
   
-    export interface DocumentLite {
-      id: number;
-      title?: string;
-    }
-  
-    interface Props {
-      selectedDocument: DocumentLite | null;
-      snippets?: Snippet[];
-      themes?: Theme[];
-    }
-  
-    let {
-      selectedDocument = null,
-      snippets = [],
-      themes = [],
-    }: Props = $props();
-  
-    // ---- geometry ----------------------------------------------------------
-    const LABEL_W = 90; // left gutter holding the theme names
-    const RIGHT_PAD = 10;
-    const ROW_H = 72; // height of one small multiple
-    const PAD_Y = 10; // vertical padding inside a row
-    const DOT_R = 4;
-  
-    // ---- state -------------------------------------------------------------
-    let containerEl: HTMLElement | undefined = $state();
-    let width = $state(600);
-    let hover = $state<{
-      theme: Theme;
-      snippet: Snippet;
-      score: number;
-      cx: number;
-      cy: number;
-    } | null>(null);
-  
-    // ---- derived data ------------------------------------------------------
-    const orderedThemes = $derived([...themes].sort((a, b) => a.index - b.index));
-  
-    const orderedSnippets = $derived(
-      selectedDocument === null
-        ? []
-        : snippets
-            .filter((s) => s.documentId === selectedDocument.id)
-            .toSorted((a, b) => a.documentPosition - b.documentPosition),
-    );
-  
-    const chartW = $derived(Math.max(width - LABEL_W - RIGHT_PAD, 1));
-    const totalH = $derived(orderedThemes.length * ROW_H + 1);
-  
-    // shared x-axis: one slot per snippet, first → last
-    const xScale = $derived(
-      scaleLinear<number, number>()
-        .domain([0, Math.max(orderedSnippets.length - 1, 0)])
-        .range([LABEL_W, LABEL_W + chartW]),
-    );
-  
-    interface Pt {
+    interface PointMark {
       x: number;
       y: number;
       score: number; // NaN when the theme has no score for this snippet
@@ -89,10 +34,68 @@
     interface Row {
       theme: Theme;
       t: number;
-      pts: Pt[]; // one per snippet; missing scores are ghosts
+      pts: PointMark[]; // one per snippet; missing scores are ghosts
       path: string; // "" when fewer than 2 scored points
       scoredCount: number;
     }
+  
+    interface Props {
+      selectedItems: SelectableBase[];
+      size: Size;
+    }
+  
+    let {
+      selectedItems = [],
+      size = $bindable({ height: 500, width: 600 })
+    }: Props = $props();
+  
+    let selectedItem = $derived(selectedItems.length > 0 ? selectedItems[0] : undefined);
+
+    // ---- geometry ----------------------------------------------------------
+    const LABEL_W = 90; // space for labels
+    const RIGHT_PAD = 10;
+    const ROW_H = 72; // height of one small multiple
+    const PAD_Y = 10; // vertical padding inside a row
+    const DOT_R = 4;
+  
+    // ---- state -------------------------------------------------------------
+    let containerEl: HTMLElement | undefined = $state();
+    let hover = $state<{
+      theme: Theme;
+      snippet: Snippet;
+      score: number;
+      cx: number;
+      cy: number;
+    } | null>(null);
+  
+    // ---- derived data ------------------------------------------------------
+    let orderedThemes = $derived([...themes].sort((a, b) => a.index - b.index));
+    let orderedScoredPoint = $derived.by<Scored[]>(() => {
+        if (selectedItem === undefined) return [];
+
+        if ('documentIds' in selectedItem) {
+            // This is a Creator
+            return documents
+                .filter((d) => selectedItem.documentIds.includes(d.id))
+                .toSorted((a, b) => a.date.valueOf() - b.date.valueOf())
+        }
+
+        return snippets
+              .filter((s) => s.documentId === selectedItem.id)
+              .toSorted((a, b) => a.documentPosition - b.documentPosition)
+    });
+    const chartW = $derived(Math.max(size.width - LABEL_W - RIGHT_PAD, 10));
+    const totalH = $derived(orderedThemes.length * ROW_H + 1);
+    $effect(() => {
+        size.height = totalH;
+    });
+
+    // shared x-axis: one slot per snippet, first → last
+    const xScale = $derived(
+      scaleLinear<number, number>()
+        .domain([0, Math.max(orderedScoredPoint.length - 1, 0)])
+        .range([LABEL_W, LABEL_W + chartW]),
+    );
   
     const rows: Row[] = $derived(
       orderedThemes.map((theme, t) => {
@@ -102,7 +105,7 @@
           .range([t * ROW_H + ROW_H - PAD_Y, t * ROW_H + PAD_Y]);
   
         // every snippet gets a Pt; missing scores become NaN (ghost dots)
-        const pts: Pt[] = orderedSnippets.map((s, i) => {
+        const pts: PointMark[] = orderedScoredPoint.map((s, i) => {
           const raw = s.themeScores?.[t];
           const score = typeof raw === "number" ? raw : NaN;
           return {
@@ -110,17 +113,17 @@
             y: Number.isNaN(score) ? NaN : yScale(Math.min(Math.max(score, 0), 1)),
             score,
             snippet: s,
-          };
+          } as PointMark;
         });
   
         const scored = pts.filter((p) => !Number.isNaN(p.score));
   
         const path =
           scored.length > 1
-            ? (line<Pt>() //
-                .x((d) => d.x)
-                .y((d) => d.y)
-                .defined((d) => !Number.isNaN(d.score))(scored) ?? "")
+            ? (line<PointMark>() //
+                .x((d: PointMark) => d.x)
+                .y((d: PointMark) => d.y)
+                .defined((d: PointMark) => !Number.isNaN(d.score))(scored) ?? "")
             : "";
   
         return { theme, t, pts, path, scoredCount: scored.length };
@@ -131,13 +134,13 @@
     $effect(() => {
       if (!containerEl) return;
       const ro = new ResizeObserver(([entry]) => {
-        width = entry.contentRect.width;
+        size.width = entry.contentRect.width;
       });
       ro.observe(containerEl);
       return () => ro.disconnect();
     });
   
-    function setHover(row: Row, pt: Pt): void {
+    function setHover(row: Row, pt: PointMark): void {
       if (Number.isNaN(pt.score)) return;
       hover = {
         theme: row.theme,
@@ -149,90 +152,89 @@
     }
   </script>
   
-  {#if selectedDocument && orderedSnippets.length > 0}
-    <div class="wrapper" bind:this={containerEl}>
-      {#if selectedDocument.title}
-        <h3 class="doc-title">{selectedDocument.title}</h3>
-      {/if}
-  
-      <svg width={width} height={totalH} role="img" aria-label="Theme scores per snippet">
-        {#each rows as row (row.theme.id)}
-          <!-- row separator (shared gridline between multiples) -->
-          {#if row.t > 0}
+<div class="wrapper" bind:this={containerEl}>
+    {#if selectedItem?.name}
+    <h3 class="doc-title">{selectedItem.name}</h3>
+    {/if}
+
+    <svg width={size.width} height={size.height} role="img" aria-label="Theme scores per snippet">
+    {#each rows as row (row.theme.id)}
+    <g class="multiple-graph">
+        <!-- row separator (shared grid line between multiples) -->
+        {#if row.t > 0}
             <line
-              x1={LABEL_W}
-              x2={width - RIGHT_PAD}
-              y1={row.t * ROW_H}
-              y2={row.t * ROW_H}
-              class="sep"
+            x1={LABEL_W}
+            x2={size.width - RIGHT_PAD}
+            y1={row.t * ROW_H}
+            y2={row.t * ROW_H}
+            class="sep"
             />
-          {/if}
-  
-          <!-- theme name instead of a numbered y-axis -->
-          <text
+        {/if}
+
+        <!-- theme name instead of a numbered y-axis -->
+        <text
             x={LABEL_W - 10}
             y={row.t * ROW_H + ROW_H / 2}
             text-anchor="end"
             dominant-baseline="middle"
             class="row-label"
             class:row-label-empty={row.scoredCount === 0}
-          >
+        >
             {row.theme.themeName}
-          </text>
-  
-          <!-- the line (D3-generated path); skipped when <2 scored points -->
-          {#if row.path}
+        </text>
+
+        <!-- the line (D3-generated path); skipped when <2 scored points -->
+        {#if row.path}
             <path d={row.path} class="line" />
-          {/if}
-  
-          <!-- dots: solid for real scores, hollow ghost for missing ones -->
-          {#each row.pts as pt (pt.snippet.snippetId)}
+        {/if}
+
+        <!-- dots: solid for real scores, hollow ghost for missing ones -->
+        {#each row.pts as pt (pt.snippet.snippetId)}
             <circle
-              cx={pt.x}
-              cy={pt.y}
-              r={hover &&
+            cx={pt.x}
+            cy={pt.y}
+            r={hover &&
                 hover.theme.id === row.theme.id &&
                 hover.snippet.snippetId === pt.snippet.snippetId
                 ? DOT_R + 3
                 : DOT_R}
-              class="dot"
-              class:dot-ghost={Number.isNaN(pt.score)}
-              class:dot-active={hover &&
+            class="dot"
+            class:dot-ghost={Number.isNaN(pt.score)}
+            class:dot-active={hover &&
                 hover.theme.id === row.theme.id &&
                 hover.snippet.snippetId === pt.snippet.snippetId}
-              onmouseenter={() => setHover(row, pt)}
-              onmouseleave={() => (hover = null)}
-              role="graphics-symbol"
-              tabindex="0"
-              onfocus={() => setHover(row, pt)}
-              onblur={() => (hover = null)}
+            onmouseenter={() => setHover(row, pt)}
+            onmouseleave={() => (hover = null)}
+            role="graphics-symbol"
+            onfocus={() => setHover(row, pt)}
+            onblur={() => (hover = null)}
             />
-          {/each}
         {/each}
-  
-        <!-- the single shared x-axis baseline; no tick labels -->
-        <line
-          x1={LABEL_W}
-          x2={width - RIGHT_PAD}
-          y1={orderedThemes.length * ROW_H}
-          y2={orderedThemes.length * ROW_H}
-          class="axis"
-        />
-      </svg>
-  
-      {#if hover}
-        <div
-          class="tooltip"
-          style:left={Math.min(hover.cx + 12, width - 210)}px;
-          style:top={Math.max(hover.cy - 58, 0)}px
-        >
-          <span class="tt-theme">{hover.theme.themeName}</span>
-          <span class="tt-score">{hover.score.toFixed(2)}</span>
-          <div class="tt-text">&ldquo;{hover.snippet.text}&rdquo;</div>
-        </div>
-      {/if}
+        </g>
+    {/each}
+
+    <!-- the single shared x-axis baseline; no tick labels -->
+    <line
+        x1={LABEL_W}
+        x2={size.width - RIGHT_PAD}
+        y1={orderedThemes.length * ROW_H}
+        y2={orderedThemes.length * ROW_H}
+        class="axis"
+    />
+    </svg>
+
+    {#if hover}
+    <div
+        class="tooltip"
+        style:left={Math.min(hover.cx + 12, size.width - 210)}px;
+        style:top={Math.max(hover.cy - 58, 0)}px
+    >
+        <span class="tt-theme">{hover.theme.themeName}</span>
+        <span class="tt-score">{hover.score.toFixed(2)}</span>
+        <div class="tt-text">&ldquo;{hover.snippet.text}&rdquo;</div>
     </div>
-  {/if}
+    {/if}
+</div>
   
   <style>
     .wrapper {
@@ -318,8 +320,13 @@
       opacity: 0.85;
       overflow: hidden;
       display: -webkit-box;
+      line-clamp: 3;
       -webkit-line-clamp: 3;
       -webkit-box-orient: vertical;
+    }
+
+    .multiple-graph {
+        height: calc(100% / 5);
     }
   </style>
   

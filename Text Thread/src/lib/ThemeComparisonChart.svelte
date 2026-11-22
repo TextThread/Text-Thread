@@ -1,36 +1,50 @@
 <!--
-  CreatorThemeLines.svelte — Svelte 5 (runes) + D3
+  ThemeComparisonChart.svelte — Svelte 5 (runes) + D3
 
   Props:
-    checkedCreators  — Creator[] currently checked in the list view
+    checkedGroups  — Creator or Documents currently checked in the list view
                        (pass [] to show an empty chart)
     themes           — all Themes (x-axis ordered by theme.index)
 
   Behaviour:
     - Single line chart: x-axis is the set of themes (categorical,
-      one slot each), y-axis is the creator's theme score, 0–1
+      one slot each), y-axis is the items's theme score, 0–1
       with ticks at 0, 0.25, 0.5, 0.75, 1.
-    - One overlaid line per checked creator, all in the same
-      translucent colour so overlapping/crossing segments read
+    - One overlaid line per checked item, all in the same
+      translucent color so overlapping/crossing segments read
       darker and denser.
-    - Hovering a line (or its dots) makes that creator's line
+    - Hovering a line (or its dots) makes that item's line
       fully opaque and shows a tooltip with the exact score for
       the nearest theme slot.
-    - Empty selection still renders axes and gridlines, just no
+    - Empty selection still renders axes and grid lines, just no
       lines. No chart border.
 -->
 
 <script lang="ts">
     import { scalePoint, scaleLinear } from "d3-scale";
     import { line } from "d3-shape";
-    import type { Theme, Creator } from '../types'
+    import type { Theme, SelectableBase } from '../types'
+    import { themes, mode } from '../state-data.svelte'
+  
+    interface PointMark {
+      x: number;
+      y: number;
+      score: number;
+      themeIndex: number;
+    }
+  
+    interface Row {
+      selectable: SelectableBase;
+      points: PointMark[];
+      path: string;
+    }
   
     interface Props {
-      checkedCreators?: Creator[];
+      checkedGroups?: SelectableBase[];
       themes?: Theme[];
     }
   
-    let { checkedCreators = [], themes = [] }: Props = $props();
+    let { checkedGroups = [] }: Props = $props();
   
     // ---- geometry ----------------------------------------------------------
     const TOP_PAD = 24;
@@ -44,9 +58,7 @@
     let containerEl: HTMLElement | undefined = $state();
     let width = $state(600);
     const height = 340;
-    let hover = $state<{ creator: Creator; themeIdx: number; x: number; y: number } | null>(
-      null,
-    );
+    let hover = $state<{ selectable: SelectableBase, point: PointMark } | undefined>(undefined);
   
     // ---- derived -----------------------------------------------------------
     const orderedThemes = $derived([...themes].sort((a, b) => a.index - b.index));
@@ -74,21 +86,14 @@
         .domain([0, 1])
         .range([TOP_PAD + chartH, TOP_PAD]),
     );
-  
-    interface Row {
-      creator: Creator;
-      pts: { themeIdx: number; x: number; y: number; score: number }[];
-      path: string;
-    }
-  
     const rows: Row[] = $derived(
-      checkedCreators.map((creator) => {
-        const pts = orderedThemes
+      checkedGroups.map((selectable) => {
+        const points = orderedThemes
           .map((_, i) => {
-            const raw = creator.themeScores?.[i];
+            const raw = selectable?.themeScores?.[i];
             const score = typeof raw === "number" ? raw : NaN;
             return {
-              themeIdx: i,
+              themeIndex: i,
               x: xScale(orderedThemes[i].themeName) ?? 0,
               y: Number.isNaN(score)
                 ? NaN
@@ -99,12 +104,12 @@
           .filter((p) => !Number.isNaN(p.score));
   
         const path =
-          pts.length > 1
+          points.length > 1
             ? (line<{ x: number; y: number }>()
                 .x((d) => d.x)
-                .y((d) => d.y)(pts) ?? "")
+                .y((d) => d.y)(points) ?? "")
             : "";
-        return { creator, pts, path };
+        return { selectable, points, path };
       }),
     );
   
@@ -121,30 +126,29 @@
     // approximate hit-testing: nearest line point wins the hover
     function onMove(e: MouseEvent): void {
       if (rows.length === 0) {
-        hover = null;
+        hover = undefined;
         return;
       }
       const rect = containerEl!.getBoundingClientRect();
       const mx = e.clientX - rect.left;
       const my = e.clientY - rect.top;
-      let best: { row: Row; pt: Row["pts"][number]; dist: number } | null = null;
+      let best: { row: Row; pt: Row["points"][number]; dist: number } | null = null;
       for (const row of rows) {
-        for (const pt of row.pts) {
+        for (const pt of row.points) {
           const d = (pt.x - mx) ** 2 + (pt.y - my) ** 2;
           if (!best || d < best.dist) best = { row, pt, dist: d };
         }
       }
       // ignore clicks far from any point (radius²  = 18²)
-      hover =
-        best && best.dist < 324
-          ? { creator: best.row.creator, themeIdx: best.pt.themeIdx, x: best.pt.x, y: best.pt.y }
-          : null;
+      hover = best && best.dist < 324 ?
+        { selectable: best.row.selectable, point: best.pt } :
+        undefined;
     }
   </script>
   
-  <div class="wrapper" bind:this={containerEl} onmousemove={onMove} onmouseleave={() => (hover = null)}>
-    <svg width={width} height={height} role="img" aria-label="Creator theme score comparison">
-      <!-- gridlines + y ticks -->
+  <div class="wrapper" bind:this={containerEl} onmousemove={onMove} onmouseleave={() => (hover = undefined)} role="tooltip">
+    <svg width={width} height={height} role="img" aria-label="Theme score comparison">
+      <!-- grid lines + y ticks -->
       {#each TICKS as tick (tick)}
         <line
           x1={LEFT_PAD}
@@ -169,19 +173,19 @@
           y={TOP_PAD + chartH + 18}
           text-anchor="start"
           class="tick-label"
-          class:tick-label-active={hover?.themeIdx === i}
+          class:tick-label-active={hover?.point.themeIndex === i}
         >
           {theme.themeName}
         </text>
       {/each}
   
-      <!-- translucent creator lines; hovered one goes opaque -->
-      {#each rows as row (row.creator.id)}
-        {@const isHover = hover?.creator.id === row.creator.id}
+      <!-- translucent lines; hovered one goes opaque -->
+      {#each rows as row (row.selectable?.id + mode.selectableMode)}
+        {@const isHover = hover?.selectable?.id === row.selectable?.id}
         {#if row.path}
           <path d={row.path} class="line" class:line-hover={isHover} />
         {/if}
-        {#each row.pts as pt (pt.themeIdx)}
+        {#each row.points as pt (pt.themeIndex)}
           <circle
             cx={pt.x}
             cy={pt.y}
@@ -195,7 +199,7 @@
       <!-- empty state hint -->
       {#if rows.length === 0}
         <text x={LEFT_PAD + chartW / 2} y={TOP_PAD + chartH / 2} text-anchor="middle" class="empty">
-          Select creators to compare
+          Select items to compare
         </text>
       {/if}
     </svg>
@@ -203,12 +207,12 @@
     {#if hover}
       <div
         class="tooltip"
-        style:left={Math.min(hover.x + 12, width - 200)}px;
-        style:top={Math.max(hover.y - 64, 0)}px
+        style:left={Math.min(hover.point.x + 12, width - 200)}px;
+        style:top={Math.max(hover.point.y - 64, 0)}px
       >
-        <span class="tt-name">{hover.creator.name}</span>
-        <span class="tt-score">{hover.creator.themeScores[hover.themeIdx].toFixed(2)}</span>
-        <div class="tt-theme">{orderedThemes[hover.themeIdx]?.themeName}</div>
+        <span class="tt-name">{hover.selectable?.name}</span>
+        <span class="tt-score">{hover.selectable?.themeScores[hover.point.themeIndex].toFixed(2)}</span>
+        <div class="tt-theme">{orderedThemes[hover.point.themeIndex]?.themeName}</div>
       </div>
     {/if}
   </div>
@@ -240,7 +244,7 @@
       font-weight: 600;
     }
   
-    /* all lines share one translucent colour; overlap = darker */
+    /* all lines share one translucent color; overlap = darker */
     .line {
       fill: none;
       stroke: rgba(109, 74, 255, 0.28);

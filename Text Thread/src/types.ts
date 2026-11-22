@@ -28,13 +28,18 @@ export interface Theme {
     themeName: string;
 }
 
+export interface Scored {
+    themeScores: number[];
+}
+
 export interface Size {
     width: number;
     height: number;
 }
 
-export type SelectableBase = Document | Creator;
+export type SelectableBase = Document | Creator | undefined;
 export type SelectableType = 'document' | 'creator';
+export type ListItem = SelectableBase & { checked: boolean }
 
 const SELECTABLE_TYPE = {
     DOCUMENT: 'document',

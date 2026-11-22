@@ -1,91 +1,98 @@
 <script lang="ts">
   import './lloom-data-parser'
-  import type { Document } from './types'
+  import type { Size, ListItem } from './types'
   import Spacer from './lib/Spacer.svelte'
-  import LinePlot from './lib/LinePlot.svelte'
   import SplitView from './lib/SplitView.svelte'
-  import Panel from './lib/Panel.svelte'
   import PDFViewer from './lib/PDFViewer.svelte'
   import ThemeSmallMultiples from './lib/ThemeSmallMultiples.svelte'
   import ThemeComparisonChart from './lib/ThemeComparisonChart.svelte'
-  import List, { type ListItem } from './lib/List.svelte'
-  import { creators, documents, themes, snippets } from './state-data.svelte'
+  import List from './lib/List.svelte'
+  import { creators, documents, mode } from './state-data.svelte'
   import ShadedContourScatterPlot from './lib/ShadedContourScatterPlot.svelte'
+  import ModeButton from './lib/ModeButton.svelte';
 
   const PANELS = {
-    CONTOUR: 'contour',
-    LIST: 'list'
+    LIST: 'list',
+    PARALLEL_COORDINATED: 'parallel coordinates',
+    READER: 'reader',
+    SCATTER_PLOT: 'scatter plot',
+    SMALL_MULTIPLE: 'small multiple',
   }
 
-  const margin = 50;
-  const d = Array.from({length: 100}, (_, n) => Math.sin(n/(2*Math.PI)));
-  let panelSizes = $state<Record<string, { width: number, height: number}>>(Object.values(PANELS).map((x: string) => {
-    const o:any = {};
+  const margin = 40;
+  let panelSizes = $state<Record<string, Size>>(Object.values(PANELS).map((x: string) => {
+    const o: Record<string, Size> = {};
     o[x] = { width: 0, height: 0 };
     return o
   }).reduce((x, y) => ({...x, ...y})));
-  let checkedState = $state<Record<string | number, boolean>>({});
-  let list_items = $derived(creators.map<ListItem>((creator, i) => ({
-    id: creator.id,
-    label: creator.name,
-    get checked() { return checkedState[creator.id] },
-    set checked(value: boolean) { checkedState[creator.id] = value },
-    values: documents
-      .filter(document => creator.documentIds.includes(document.id))
-      .map(document => document.themeScores)
-      .reduce((currentDocumentThemeScores, sumDocumentThemeScores, index, allFilteredDocumentThemeScore) => {
-        let newSumDocumentThemeScores = sumDocumentThemeScores.map((dts, i) => dts + currentDocumentThemeScores[i]);
+  let selectedCreators = $state<Record<string | number, boolean>>({});
+  let selectedDocuments = $state<Record<string | number, boolean>>({});
+  let [listItems, listGroups] = $derived.by(() => {
+    const documentList = documents.map<ListItem>((d) => ({
+      ...d,
+      get checked() { return selectedDocuments[d.id] },
+      set checked(value: boolean) { selectedDocuments[d.id] = value },
+    }));
 
-        if (index == allFilteredDocumentThemeScore.length - 1)
-        {
-          newSumDocumentThemeScores = newSumDocumentThemeScores.map(dts => dts / allFilteredDocumentThemeScore.length);
-        }
+    const creatorList = creators.map<ListItem>((c) => ({
+      ...c,
+      get checked() { return selectedCreators[c.id] },
+      set checked(value: boolean) { selectedCreators[c.id] = value },
+    }));
+    
+    return mode.selectableMode == 'creator' ? [documentList, creatorList] : [creatorList, documentList]
+  });
 
-        return newSumDocumentThemeScores;
-      })
-  })));
+  $inspect(panelSizes);
 
-   const onSelectScatterItem = (d: Document) => {
-    //  console.log(d);
-     checkedState[d.creatorId] = !checkedState[d.creatorId];
-    //  console.log($state.snapshot(checkedState));
-   }
+  const onSelectListItem = (item: ListItem) => {
+    item.checked = !item.checked;
+  }
 </script>
 
+<ModeButton/>
 <Spacer height={`${margin}px`}/>
-<div class="ticks"></div>
-
 <section
   style:height={`calc(100vh - ${2 * margin + 2}px)`}
   style:width={`calc(100vw - ${2 * margin + 2}px)`}
   style:align-self='center'
 >
-  <SplitView orientation="horizontal">
+  <SplitView orientation="horizontal" size1={panelSizes[PANELS.READER]}>
     {#snippet first()}
       <PDFViewer url="./documents/InfoVis Project Proposal.pdf" />
     {/snippet}
     {#snippet second()}
-      <SplitView orientation="vertical" bind:width1={panelSizes[PANELS.CONTOUR].width} bind:height1={panelSizes[PANELS.CONTOUR].height}>
+      <SplitView orientation="vertical">
         {#snippet first()}
-          <SplitView orientation="horizontal">
+          <SplitView orientation="horizontal" bind:size1={panelSizes[PANELS.SCATTER_PLOT]} bind:size2={panelSizes[PANELS.SMALL_MULTIPLE]}>
             {#snippet first()}
             <ShadedContourScatterPlot 
-              bind:width={panelSizes[PANELS.CONTOUR].width}
-              bind:height={panelSizes[PANELS.CONTOUR].height}
-              documents={documents}
-              themes={themes}
-              onSelectDoc={onSelectScatterItem}
+              bind:size={panelSizes[PANELS.SCATTER_PLOT]}
+              onSelectItem={onSelectListItem}
+              selectableItems={listGroups}
             />
             {/snippet}
             {#snippet second()}
-              <ThemeSmallMultiples selectedDocument={{ id: 0, title: '' }} {snippets} {themes} />
+              <ThemeSmallMultiples
+                bind:size={panelSizes[PANELS.SMALL_MULTIPLE]}
+                selectedItems={listGroups.filter((l) => l.checked)}
+              />
             {/snippet}
           </SplitView>
         {/snippet}
         {#snippet second()}
-          <SplitView orientation="horizontal">
-            {#snippet first()}<List bind:items={list_items} {themes} --theme-color='#6d4aff' />{/snippet}
-            {#snippet second()}<ThemeComparisonChart checkedCreators={creators} {themes}/>{/snippet}
+          <SplitView orientation="horizontal" size1={panelSizes[PANELS.LIST]} size2={panelSizes[PANELS.PARALLEL_COORDINATED]}>
+            {#snippet first()}
+              <List
+                bind:items={listItems}
+                --theme-color='#6d4aff'
+              />
+            {/snippet}
+            {#snippet second()}
+              <ThemeComparisonChart
+                checkedGroups={listItems.filter((l) => l.checked)}
+              />
+            {/snippet}
           </SplitView>
         {/snippet}
       </SplitView>
@@ -93,5 +100,4 @@
   </SplitView>
 </section>
 
-<div class="ticks"></div>
 <Spacer height={`${margin}px`}/>

@@ -1,21 +1,19 @@
 <!-- SplitView.svelte -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import type { Size } from '../types';
 
   interface Props {
-    width1?: number;
-    height1?: number;
-    width2?: number;
-    height2?: number;
+    size1?: Size;
+    size2?: Size;
     orientation?: 'horizontal' | 'vertical';
     first: Snippet;
     second: Snippet;
   }
+
   let { 
-    width1 = $bindable(0),
-    height1 = $bindable(0),
-    width2 = $bindable(0),
-    height2 = $bindable(0),
+    size1 = $bindable({ height: 0, width: 0}),
+    size2 = $bindable({ height: 0, width: 0}),
     orientation = 'horizontal',
     first,
     second
@@ -28,23 +26,27 @@
     {
       if ((this.#first && !swapped) || (!this.#first && swapped))
       {
-        width1 = value;
+        size1 = { ...size1, width: value };
+        // size1.width = value;
       }
       else
       {
-        width2 = value;
+        size2 = { ...size2, width: value };
+        // size2.width = value;
       }
     }
-
+    
     set height(value: number)
     {
       if ((this.#first && !swapped) || (!this.#first && swapped))
       {
-        height1 = value;
+        size1 = { ...size1, height: value };
+        // size1.height = value;
       }
       else
       {
-        height2 = value;
+        size2 = { ...size2, height: value };
+        // size2.height = value;
       }
     }
 
