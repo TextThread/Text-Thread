@@ -2,6 +2,8 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { Size } from '../types';
+  import { ElementRect } from "runed";
+
 
   interface Props {
     size1?: Size;
@@ -56,6 +58,23 @@
     }
   }
 
+  let divider = $state<HTMLDivElement | undefined>(undefined);
+  let toolbar = $state<HTMLDivElement | undefined>(undefined);
+  const dividerRect = new ElementRect(() => divider);
+  const toolbarRect = new ElementRect(() => toolbar);
+  let dividerToolBarPosition = $derived.by(() => {
+    let position = { x: dividerRect.current?.x, y: dividerRect.current?.y };
+    
+    if (orientation === 'horizontal' && position?.y) {
+      position.y += (dividerRect.current?.height ?? 0) / 2;
+    } else if (orientation === 'vertical' && position?.x) {
+      position.x += (dividerRect.current?.width ?? 0) / 2;
+    }
+    position.x -= toolbarRect.current.width / 2;
+    position.y -= toolbarRect.current.height / 2;
+
+    return position;
+  });
   let panel1 = new Panel(true);
   let panel2 = new Panel(false);
 
@@ -64,6 +83,13 @@
   let firstSize = $state(50);
   let swapped = $state(false);
   let dragging = $state(false);
+
+  const onSwap = () => {
+    swapped = !swapped;
+    const size1Temp = size1;
+    size1 = size2;
+    size2 = size1Temp;
+  }
 
   function onPointerDown(e: PointerEvent) {
     e.preventDefault();
@@ -110,15 +136,18 @@
     aria-orientation={orientation === 'horizontal' ? 'vertical' : 'horizontal'}
     title="Drag to resize · double-click to swap"
     onpointerdown={onPointerDown}
-    ondblclick={() => (swapped = !swapped)}
+    ondblclick={onSwap}
+    bind:this={divider}
   ></div>
   <div
     class="pane-toolbar"
     class:swapped={swapped}
-    style:left={orientation === 'horizontal' ? `calc(${firstSize}% - 30px)` : 'auto'}
-    style:top={orientation === 'vertical' ? `calc(${firstSize}% - 15px)` : 'auto'}
+
+    style:left={`${dividerToolBarPosition.x}px`}
+    style:top={`${dividerToolBarPosition.y}px`}
+    bind:this={toolbar}
   >
-    <button onclick={() => (swapped = !swapped)} title="Swap panels">⇄</button>
+    <button onclick={onSwap} title="Swap panels">⇄</button>
     <button onclick={() => { firstSize = 50; swapped = false }} title="Reset">⟲</button>
 </div>
 
@@ -156,6 +185,8 @@
     position: absolute;
     z-index: 100;
     right: 50%;
+    width: fit-content;
+    background-color: var(--bg);
   }
   .pane-toolbar button {
     background: none;
