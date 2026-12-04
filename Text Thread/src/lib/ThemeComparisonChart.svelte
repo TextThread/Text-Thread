@@ -1,25 +1,3 @@
-<!--
-  ThemeComparisonChart.svelte — Svelte 5 (runes) + D3
-
-  Props:
-    checkedGroups — Creator or Documents currently checked in the list view
-                    (pass [] to show an empty chart)
-    themes        — all Themes (y-axis ordered by theme.index)
-
-  Behaviour:
-    - Single line chart: y-axis is the set of themes (categorical,
-      one slot each), x-axis is the item's theme score, 0–1 with
-      ticks at 0, 0.25, 0.5, 0.75, 1.
-    - One overlaid line per checked item, all in the same
-      translucent color so overlapping/crossing segments read
-      darker and denser.
-    - Hovering a line (or its dots) makes that item's line
-      fully opaque and shows a tooltip with the exact score for
-      the nearest theme slot.
-    - Empty selection still renders axes and grid lines, just no
-      lines. No chart border.
--->
-
 <script lang="ts">
   import { scalePoint, scaleLinear } from "d3-scale";
   import { line } from "d3-shape";

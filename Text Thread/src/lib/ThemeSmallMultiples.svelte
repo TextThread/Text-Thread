@@ -1,23 +1,3 @@
-<!--
-  ThemeSmallMultiples.svelte — Svelte 5 (runes) + D3
-
-  Props:
-    selectedDocument  — the currently selected Document (or null)
-    snippets          — all Snippets (filtered internally by documentId)
-    themes            — all Themes (panels ordered by theme.index)
-
-  Behaviour:
-    - Vertically stacked small multiples, one line chart per theme,
-      sharing a single x-axis spanning the document's snippets
-      ordered by documentPosition (first → last).
-    - No y-axis numbers; each row is labelled with its theme name.
-    - A theme with no score data still gets its (empty) row.
-    - Hovering a dot shows a tooltip with the theme, the score,
-      and the snippet text.
-    - Renders nothing when no document is selected or the
-      document has no snippets at all.
--->
-
 <script lang="ts">
     import { scaleLinear } from "d3-scale";
     import { line } from "d3-shape";
@@ -54,7 +34,7 @@
     // ---- geometry ----------------------------------------------------------
     const LABEL_W = 90; // space for labels
     const RIGHT_PAD = 10;
-    const ROW_H = 72; // height of one small multiple
+    const ROW_H = 35; // height of one small multiple
     const PAD_Y = 10; // vertical padding inside a row
     const DOT_R = 4;
   
