@@ -11,6 +11,7 @@
     orientation?: 'horizontal' | 'vertical';
     first: Snippet;
     second: Snippet;
+    percentSplit?: number;
   }
 
   let { 
@@ -18,7 +19,8 @@
     size2 = $bindable({ height: 0, width: 0}),
     orientation = 'horizontal',
     first,
-    second
+    second,
+    percentSplit = 50,
   }: Props = $props();
 
   class Panel {
@@ -80,7 +82,7 @@
 
   const MIN_PCT = 10;
   let containerEl: HTMLElement;
-  let firstSize = $state(50);
+  let firstSize = $state(percentSplit);
   let swapped = $state(false);
   let dragging = $state(false);
 
@@ -141,10 +143,10 @@
     aria-orientation={orientation === 'horizontal' ? 'vertical' : 'horizontal'}
     title="Drag to resize · double-click to swap"
     onpointerdown={onPointerDown}
-    ondblclick={onSwap}
+    // ondblclick={onSwap}
     bind:this={divider}
   ></div>
-  <div
+  <!-- <div
     class="pane-toolbar"
     class:swapped={swapped}
 
@@ -154,7 +156,7 @@
   >
     <button onclick={onSwap} title="Swap panels">⇄</button>
     <button onclick={onReset} title="Reset">⟲</button>
-</div>
+</div> -->
 
   <div class="pane" style="flex: {100 - firstSize} 1 0%;" bind:clientHeight={panel2.height} bind:clientWidth={panel2.width}>
     {#if swapped}{@render first()}{:else}{@render second()}{/if}
