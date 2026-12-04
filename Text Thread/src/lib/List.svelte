@@ -513,7 +513,7 @@
         align-items: center;
         gap: 10px;
         width: 100%;
-        padding: 8px 10px;
+        padding: 3px 5px;
         border: none;
         border-radius: 8px;
         background: transparent;
