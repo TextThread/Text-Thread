@@ -55,35 +55,22 @@
   style:width={`calc(100vw - ${2 * margin + 2}px)`}
   style:align-self='center'
 >
-  <SplitView orientation="horizontal" size1={panelSizes[PANELS.READER]}>
+  <SplitView orientation="horizontal" size1={panelSizes[PANELS.LIST]} percentSplit={25}>
     {#snippet first()}
-      <PDFViewer url="./documents/InfoVis Project Proposal.pdf" />
+      <List
+        bind:items={listItems}
+        --theme-color='#6d4aff'
+      />
     {/snippet}
     {#snippet second()}
-      <SplitView orientation="vertical">
+      <SplitView orientation="horizontal">
         {#snippet first()}
-          <SplitView orientation="horizontal" bind:size1={panelSizes[PANELS.SCATTER_PLOT]} bind:size2={panelSizes[PANELS.SMALL_MULTIPLE]}>
+          <SplitView orientation="vertical" size1={panelSizes[PANELS.SCATTER_PLOT]} size2={panelSizes[PANELS.PARALLEL_COORDINATED]}>
             {#snippet first()}
-            <ShadedContourScatterPlot 
-              bind:size={panelSizes[PANELS.SCATTER_PLOT]}
-              onSelectItem={onSelectListItem}
-              selectableItems={listGroups}
-            />
-            {/snippet}
-            {#snippet second()}
-              <ThemeSmallMultiples
-                bind:size={panelSizes[PANELS.SMALL_MULTIPLE]}
-                selectedItems={listGroups.filter((l) => l.checked)}
-              />
-            {/snippet}
-          </SplitView>
-        {/snippet}
-        {#snippet second()}
-          <SplitView orientation="horizontal" size1={panelSizes[PANELS.LIST]} size2={panelSizes[PANELS.PARALLEL_COORDINATED]}>
-            {#snippet first()}
-              <List
-                bind:items={listItems}
-                --theme-color='#6d4aff'
+              <ShadedContourScatterPlot 
+                bind:size={panelSizes[PANELS.SCATTER_PLOT]}
+                onSelectItem={onSelectListItem}
+                selectableItems={listItems}
               />
             {/snippet}
             {#snippet second()}
@@ -93,8 +80,21 @@
             {/snippet}
           </SplitView>
         {/snippet}
-      </SplitView>
-    {/snippet}
+        {#snippet second()}
+          <SplitView orientation="vertical" percentSplit={20} size1={panelSizes[PANELS.SMALL_MULTIPLE]} size2={panelSizes[PANELS.READER]}>
+            {#snippet first()}
+              <ThemeSmallMultiples
+                bind:size={panelSizes[PANELS.SMALL_MULTIPLE]}
+                selectedItems={listItems.filter((l) => l.checked)}
+              />
+            {/snippet}
+            {#snippet second()}
+              <PDFViewer url="./documents/InfoVis Project Proposal.pdf" />
+            {/snippet}
+          </SplitView>
+        {/snippet}
+    </SplitView>
+  {/snippet}
   </SplitView>
 </section>
 

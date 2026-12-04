@@ -42,7 +42,7 @@ const snippetParser:(x: CSVSnippet) => Snippet = (csvSnippet: CSVSnippet) => {
     documentId: csvSnippet.doc_id,
     documentPosition: csvSnippet.doc_position,
     text: csvSnippet.text,
-    themeScores: csvSnippet.theme_scores.split(',').map(x => Number(x)),
+    themeScores: csvSnippet.theme_scores.substring(1, csvSnippet.theme_scores.length - 1).split(',').map(x => Number(x)),
   }
 };
 
@@ -60,7 +60,7 @@ const documentParser: (x: CSVDocument) => [Creator, Document] = (csvDocument: CS
     date: new Date(csvDocument.date),
     creatorId: creator.id,
     text: csvDocument.text,
-    themeScores: csvDocument.theme_scores.split(',').map(x => Number(x)),
+    themeScores: csvDocument.theme_scores.substring(1, csvDocument.theme_scores.length - 1).split(',').map(x => Number(x)),
   }
 
   return [creator, document]
@@ -111,9 +111,9 @@ const themeParser:(x: CSVTheme) => Theme = (csvTheme: CSVTheme) => {
     else
     {
         creator.id = data.creators.length;
+        creator.themeScores = document.themeScores;
         data.creators.push(creator);
         creatorCounter[creator.id] = 0;
     }
-    creator.id
   });
 })();
