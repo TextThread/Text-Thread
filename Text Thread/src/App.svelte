@@ -26,7 +26,9 @@
     return o
   }).reduce((x, y) => ({...x, ...y})));
   let selectedCreators = $state<Record<string | number, boolean>>({});
+  let selectedCreatorId = $state<string | number | undefined>(undefined);
   let selectedDocuments = $state<Record<string | number, boolean>>({});
+  let selectedDocumentId = $state<string | number | undefined>(undefined);
   let [listItems, listGroups] = $derived.by(() => {
     const documentList = documents.map<ListItem>((d) => ({
       ...d,
@@ -42,9 +44,34 @@
     
     return mode.selectableMode == 'creator' ? [documentList, creatorList] : [creatorList, documentList]
   });
+  let selectedItem = $derived.by(() => {
+    return listItems.find((l) => mode.selectableMode == 'creator' ? l.id == selectedCreatorId : l.id == selectedDocumentId);
+  });
+
+  $inspect(selectedItem);
 
   const onSelectListItem = (item: ListItem) => {
     item.checked = !item.checked;
+  }
+
+  const onSelectItem = (item: SelectableBase) => {
+    console.log(item);
+    if (mode.selectableMode == 'creator') {
+      if (selectedCreatorId == item.id) {
+        selectedCreatorId = undefined;
+        return;
+      }
+
+      selectedCreatorId = item.id;
+      return;
+    }
+
+    if (selectedDocumentId == item.id) {
+      selectedDocumentId = undefined;
+      return;
+    }
+    
+    selectedDocumentId = item.id;
   }
 </script>
 
@@ -55,15 +82,14 @@
   style:width={`calc(100vw - ${2 * margin + 2}px)`}
   style:align-self='center'
 >
-  <SplitView orientation="horizontal" size1={panelSizes[PANELS.LIST]} percentSplit={25}>
+  <SplitView orientation="horizontal" size1={panelSizes[PANELS.LIST]} percentSplit={25} showSecond={true}>
     {#snippet first()}
       <List
         bind:items={listItems}
-        --theme-color='#6d4aff'
       />
     {/snippet}
     {#snippet second()}
-      <SplitView orientation="horizontal">
+      <SplitView orientation="horizontal" showSecond={selectedItem !== undefined}>
         {#snippet first()}
           <SplitView orientation="vertical" size1={panelSizes[PANELS.SCATTER_PLOT]} size2={panelSizes[PANELS.PARALLEL_COORDINATED]}>
             {#snippet first()}
@@ -76,23 +102,27 @@
             {#snippet second()}
               <ThemeComparisonChart
                 checkedGroups={listItems.filter((l) => l.checked)}
+                {onSelectItem}
+                {selectedItem}
               />
             {/snippet}
           </SplitView>
         {/snippet}
         {#snippet second()}
-          <SplitView orientation="vertical" percentSplit={20} size1={panelSizes[PANELS.SMALL_MULTIPLE]} size2={panelSizes[PANELS.READER]}>
-            {#snippet first()}
-              <ThemeSmallMultiples
-                bind:size={panelSizes[PANELS.SMALL_MULTIPLE]}
+        {#if selectedItem}
+            <SplitView orientation="vertical" percentSplit={20} size1={panelSizes[PANELS.SMALL_MULTIPLE]} size2={panelSizes[PANELS.READER]}>
+              {#snippet first()}
+                <ThemeSmallMultiples
+                  bind:size={panelSizes[PANELS.SMALL_MULTIPLE]}
                   {selectedItem}
-              />
+                />
+              {/snippet}
+              {#snippet second()}
+                <PDFViewer url="./documents/InfoVis Project Proposal.pdf" />
+              {/snippet}
+            </SplitView>
+            {/if}
             {/snippet}
-            {#snippet second()}
-              <PDFViewer url="./documents/InfoVis Project Proposal.pdf" />
-            {/snippet}
-          </SplitView>
-        {/snippet}
     </SplitView>
   {/snippet}
   </SplitView>
