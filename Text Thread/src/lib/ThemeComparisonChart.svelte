@@ -1,280 +1,212 @@
 <script lang="ts">
-  import { scalePoint, scaleLinear } from "d3-scale";
-  import { line } from "d3-shape";
+  import { select } from 'd3-selection';
+  import { scaleBand, scaleLinear } from 'd3-scale';
+  import { max } from 'd3-array';
   import type { Theme, SelectableBase } from '../types'
   import { themes, mode } from '../state-data.svelte'
-
-  interface PointMark {
-    x: number;
-    y: number;
-    score: number;
-    themeIndex: number;
-  }
-
-  interface Row {
-    selectable: SelectableBase;
-    points: PointMark[];
-    path: string;
-  }
+  import InfoPanel from './InfoPanel.svelte'
 
   interface Props {
     checkedGroups?: SelectableBase[];
     themes?: Theme[];
+    onSelectItem?: (s: SelectableBase) => void;
+    selectedItem?: SelectableBase;
+  }
+  
+  let { checkedGroups = [], onSelectItem, selectedItem }: Props = $props();
+  let maxScore = 1;
+
+  const PLOT_HEIGHT = 50;
+
+  let svgEls = $state([]);
+  let hovered: SelectableBase = $state(undefined);
+
+  function focusDoc(item: SelectableBase) {
+    hovered = item;
   }
 
-  let { checkedGroups = [] }: Props = $props();
+  function clear() {
+    hovered = undefined;
+  }
 
-  // ---- geometry ----------------------------------------------------------
-  const TOP_PAD = 16;
-  const BOTTOM_PAD = 40; // room for the score axis labels
-  const LEFT_PAD = 150; // room for theme labels on the left
-  const RIGHT_PAD = 24;
-  const TICKS = [0, 0.25, 0.5, 0.75, 1];
-  const DOT_R = 4;
-
-  // ---- state -------------------------------------------------------------
-  let containerEl: HTMLElement | undefined = $state();
-  let width = $state(600);
-  const height = 340;
-  let hover = $state<{ selectable: SelectableBase, point: PointMark } | undefined>(undefined);
-
-  // ---- derived -----------------------------------------------------------
-  const orderedThemes = $derived([...themes].sort((a, b) => a.index - b.index));
-
-  const chartW = $derived(Math.max(width - LEFT_PAD - RIGHT_PAD, 1));
-  const chartH = height - TOP_PAD - BOTTOM_PAD;
-
-  // categorical y: one slot per theme, evenly spaced
-  const yScale = $derived(
-    scalePoint<string>()
-      .domain(orderedThemes.map((t) => t.themeName))
-      .range([TOP_PAD, TOP_PAD + chartH])
-      .padding(0.5),
-  );
-
-  // quantitative x: score 0–1
-  const xScale = $derived(
-    scaleLinear<number, number>()
-      .domain([0, 1])
-      .range([LEFT_PAD, LEFT_PAD + chartW]),
-  );
-
-  // duplicate of the above scale, kept separate for clarity
-  const xAxis = $derived(
-    scaleLinear<number, number>()
-      .domain([0, 1])
-      .range([LEFT_PAD, LEFT_PAD + chartW]),
-  );
-  const rows: Row[] = $derived(
-    checkedGroups.map((selectable) => {
-      const points = orderedThemes
-        .map((_, i) => {
-          const raw = selectable?.themeScores?.[i];
-          const score = typeof raw === "number" ? raw : NaN;
-          return {
-            themeIndex: i,
-            y: yScale(orderedThemes[i].themeName) ?? 0,
-            x: Number.isNaN(score)
-              ? NaN
-              : xScale(Math.min(Math.max(score, 0), 1)),
-            score,
-          };
-        })
-        .filter((p) => !Number.isNaN(p.score));
-
-      const path =
-        points.length > 1
-          ? (line<{ x: number; y: number }>()
-              .x((d) => d.x)
-              .y((d) => d.y)(points) ?? "")
-          : "";
-      return { selectable, points, path };
-    }),
-  );
-
-  // keep the svg width in sync with the container
+  /*
+   * Draw all charts. Re-runs whenever props, DOM nodes, or hover state change.
+   * The data join makes this idempotent — safe to call repeatedly.
+   */
   $effect(() => {
-    if (!containerEl) return;
-    const ro = new ResizeObserver(([entry]) => {
-      width = entry.contentRect.width;
+    const els = svgEls;
+    const ths = themes;
+    const docs = checkedGroups;
+    if (!els || els.length !== ths.length) return;
+    ths.forEach((_, ti) => {
+      if (els[ti]) drawChart(els[ti], ti, ths, docs, maxScore);
     });
-    ro.observe(containerEl);
-    return () => ro.disconnect();
   });
 
-  // approximate hit-testing: nearest line point wins the hover
-  function onMove(e: MouseEvent): void {
-    if (rows.length === 0) {
-      hover = undefined;
-      return;
-    }
-    const rect = containerEl!.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
-    let best: { row: Row; pt: Row["points"][number]; dist: number } | null = null;
-    for (const row of rows) {
-      for (const pt of row.points) {
-        const d = (pt.x - mx) ** 2 + (pt.y - my) ** 2;
-        if (!best || d < best.dist) best = { row, pt, dist: d };
-      }
-    }
-    // ignore clicks far from any point (radius²  = 18²)
-    hover = best && best.dist < 324 ?
-      { selectable: best.row.selectable, point: best.pt } :
-      undefined;
+  const onMouseDown = (item) => {
+    onSelectItem(item)
   }
+
+  function drawChart(svgEl, ti) {
+    const nBars = checkedGroups.length;
+    if (nBars === 0) return;
+
+    // shared scales — bars fill the full width of each chart
+    const width = 1 * nBars; // viewBox units, stretched to container
+    const xScale = scaleBand()
+      .domain(checkedGroups.map((_, i) => i))
+      .range([0, width])
+      .paddingInner(0.03);
+    const yScale = scaleLinear()
+      .domain([0, maxScore])
+      .range([PLOT_HEIGHT, 0]); // inverted: svg y grows downward
+
+    const svg = select(svgEl)
+      .attr('viewBox', `0 0 ${width} ${PLOT_HEIGHT}`)
+      .attr('preserveAspectRatio', 'none');
+
+    svg.selectAll('rect')
+      .data(checkedGroups, (checked) => checked.name)
+      .join(
+        (enter) =>
+          enter
+            .append('rect')
+            .attr('class', 'col')
+            // .attr('x', (_, i) => xScale(i))
+            .attr('width', xScale.bandwidth())
+            .attr('fill', 'var(--accent)')
+            .on('mouseenter.focus', (_, i) => focusDoc(i))
+            .on('mouseleave.focus', clear)
+            .on('mousedown', (_, i) => onMouseDown(i)),
+        (update) => update, // handled below
+        (exit) => exit.remove()
+      )
+      .attr('x', (_, i) => xScale(i))
+      .attr('width', xScale.bandwidth())
+      .attr('y', (checked) => yScale(checked.themeScores?.[ti] ?? 0))
+      .attr('height', (checked) => PLOT_HEIGHT - yScale(checked.themeScores?.[ti] ?? 0))
+      .attr('tabindex', 0)
+      .attr('role', 'img')
+      .attr('aria-label', (checked) =>
+        `${checked.name}: ${checked.themeScores?.[ti] ?? 0} out of ${maxScore} on ${themes[ti].themeName}`
+      )
+      .on('focus.a11y', function (_, i) {
+        this.scrollIntoView?.({ block: 'nearest' });
+        focusDoc(i);
+      })
+      .on('blur.a11y', clear);
+  }
+
+  /** dim all bars except the hovered document's, in every chart */
+  $effect(() => {
+    const hoveredItem = hovered; // track hover state
+    const els = svgEls; // ...and the chart elements
+    els.forEach((el) => {
+      if (!el) return;
+      const svg = select(el);
+      svg.classed('has-focus', hoveredItem !== undefined);
+      svg.selectAll('rect').classed('on', (item) => hoveredItem !== undefined && item.id === hoveredItem.id);
+    });
+  });
 </script>
 
-<div class="wrapper" bind:this={containerEl} onmousemove={onMove} onmouseleave={() => (hover = undefined)} role="tooltip">
-  <svg width={width} height={height} role="img" aria-label="Theme score comparison">
-    <!-- grid lines + x ticks -->
-    {#each TICKS as tick (tick)}
-      <line
-        x1={xAxis(tick)}
-        x2={xAxis(tick)}
-        y1={TOP_PAD}
-        y2={TOP_PAD + chartH}
-        class="grid"
-      />
-      <text x={xAxis(tick)} y={TOP_PAD + chartH + 18} text-anchor="middle" class="tick-label">
-        {tick}
-      </text>
+<div class="wrap">
+  <div class="charts">
+    {#each themes as theme, ti}
+      <div class="chart-row">
+        <div class="chart-title" title={theme.themeName}>{theme.themeName}</div>
+        <svg
+          class="chart-svg"
+          bind:this={svgEls[ti]}
+          onmouseleave={clear}
+        ></svg>
+      </div>
     {/each}
-
-    <!-- y slots: faint dividers + theme labels -->
-    {#each orderedThemes as theme, i (theme.id)}
-      {@const y = yScale(theme.themeName) ?? 0}
-      {#if i > 0}
-        <line x1={LEFT_PAD} x2={LEFT_PAD + chartW} y1={y} y2={y} class="slot-divider" />
-      {/if}
-      <text
-        x={LEFT_PAD - 10}
-        y={y + 4}
-        text-anchor="end"
-        class="tick-label"
-        class:tick-label-active={hover?.point.themeIndex === i}
-      >
-        {theme.themeName}
-      </text>
+    <div class="item-row">
+    {#each checkedGroups as item}
+        <div class="chart-title" title={item.name}>{item.name}</div>
     {/each}
+  </div>
+  </div>
 
-    <!-- translucent lines; hovered one goes opaque -->
-    {#each rows as row (row.selectable?.id + mode.selectableMode)}
-      {@const isHover = hover?.selectable?.id === row.selectable?.id}
-      {#if row.path}
-        <path d={row.path} class="line" class:line-hover={isHover} />
-      {/if}
-      {#each row.points as pt (pt.themeIndex)}
-        <circle
-          cx={pt.x}
-          cy={pt.y}
-          r={isHover ? DOT_R + 2 : DOT_R}
-          class="dot"
-          class:dot-hover={isHover}
-        />
-      {/each}
-    {/each}
+  <InfoPanel
+    item={hovered ?? selectedItem}
+    emptyTitle={'Hover a bar…'}
+    emptyHint={'Hovering a bar highlights that document and shows the scores here. Selecting it makes the information stay.'}
+    headerText={'Document Detail'}
+  />
 
-    <!-- empty state hint -->
-    {#if rows.length === 0}
-      <text x={LEFT_PAD + chartW / 2} y={TOP_PAD + chartH / 2} text-anchor="middle" class="empty">
-        Select items to compare
-      </text>
-    {/if}
-  </svg>
-
-  {#if hover}
-    <div
-      class="tooltip"
-      style:left={Math.min(hover.point.x + 12, width - 200)}px;
-      style:top={Math.max(hover.point.y - 64, 0)}px
-    >
-      <span class="tt-name">{hover.selectable?.name}</span>
-      <span class="tt-score">{hover.selectable?.themeScores[hover.point.themeIndex].toFixed(2)}</span>
-      <div class="tt-theme">{orderedThemes[hover.point.themeIndex]?.themeName}</div>
-    </div>
-  {/if}
 </div>
 
 <style>
-  .wrapper {
-    position: relative;
-    font-family: system-ui, sans-serif;
-    color: #1b1b25;
+  .wrap {
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    gap: 5px;
+    align-items: start;
   }
 
-  .grid {
-    stroke: #ececf4;
-    stroke-width: 1;
+  .charts {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 6px 14px;
+  }
+  
+  .item-row {
+    display: flex;
+    padding-left: 110px;
   }
 
-  .slot-divider {
-    stroke: #f2f2f8;
-    stroke-width: 1;
+  .item-row .chart-title {
+    flex-grow: 1;
+    text-wrap: nowrap;
+    text-overflow: ellipsis;
+    flex-basis: -webkit-fill-available;
+  }
+  
+  .chart-row {
+    display: grid;
+    grid-template-columns: 110px 1fr;
+    gap: 14px;
+    align-items: center;
+    padding: 10px 0 0 0;
+    border-bottom: 1px solid var(--border);
   }
 
-  .tick-label {
-    font-size: 12px;
-    fill: #55556b;
+  .chart-row:last-child {
+    border-bottom: none;
   }
 
-  .tick-label-active {
-    fill: #1b1b25;
-    font-weight: 600;
-  }
-
-  /* all lines share one translucent color; overlap = darker */
-  .line {
-    fill: none;
-    stroke: rgba(109, 74, 255, 0.28);
-    stroke-width: 2.25;
-    stroke-linejoin: round;
-    stroke-linecap: round;
-  }
-
-  .line-hover {
-    stroke: #6d4aff;
-    stroke-width: 2.75;
-  }
-
-  .dot {
-    fill: rgba(109, 74, 255, 0.28);
-    stroke: none;
-  }
-
-  .dot-hover {
-    fill: #6d4aff;
-  }
-
-  .empty {
+  .chart-title {
     font-size: 13px;
-    fill: #9898aa;
-  }
-
-  .tooltip {
-    position: absolute;
-    width: 190px;
-    padding: 8px 10px;
-    background: #1b1b25;
-    color: #fff;
-    border-radius: 8px;
-    font-size: 12px;
-    pointer-events: none;
-    z-index: 1;
-  }
-
-  .tt-name {
     font-weight: 600;
-    margin-right: 6px;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
-  .tt-score {
-    color: #b9a8ff;
-    font-weight: 600;
+  .chart-svg {
+    width: 100%;
+    height: 56px;
+    display: block;
   }
 
-  .tt-theme {
-    margin-top: 4px;
-    opacity: 0.85;
+  .chart-svg :global(.col) {
+    cursor: pointer;
+    transition: opacity 0.12s;
+  }
+
+  .has-focus :global(.col) {
+    opacity: 0.25;
+  }
+
+  .has-focus :global(.col .on) {
+    opacity: 1;
+  }
+
+  
+  @media (max-width: 700px) {
+    .wrap { grid-template-columns: 1fr; }
   }
 </style>
