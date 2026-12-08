@@ -3,7 +3,8 @@
     import { line } from "d3-shape";
     import type { Theme, Snippet, Size, SelectableBase, Scored } from '../types'
     import { documents, themes, snippets } from "../state-data.svelte";
-  
+    import InfoPanel from './InfoPanel.svelte'
+
     interface PointMark {
       x: number;
       y: number;
@@ -20,19 +21,17 @@
     }
   
     interface Props {
-      selectedItems: SelectableBase[];
+      selectedItem: SelectableBase;
       size: Size;
     }
   
     let {
-      selectedItems = [],
+      selectedItem,
       size = $bindable({ height: 500, width: 600 })
     }: Props = $props();
   
-    let selectedItem = $derived(selectedItems.length > 0 ? selectedItems[0] : undefined);
-
     // ---- geometry ----------------------------------------------------------
-    const LABEL_W = 90; // space for labels
+    const LABEL_W = 10; // space for labels
     const RIGHT_PAD = 10;
     const ROW_H = 35; // height of one small multiple
     const PAD_Y = 10; // vertical padding inside a row
@@ -46,7 +45,7 @@
       score: number;
       cx: number;
       cy: number;
-    } | null>(null);
+    } | undefined>(undefined);
   
     // ---- derived data ------------------------------------------------------
     let orderedThemes = $derived([...themes].sort((a, b) => a.index - b.index));
@@ -133,77 +132,85 @@
   </script>
   
 <div class="wrapper" bind:this={containerEl}>
-    {#if selectedItem?.name}
-    <h3 class="doc-title">{selectedItem.name}</h3>
-    {/if}
+  {#if selectedItem?.name}
+  <h3 class="doc-title">{selectedItem.name}</h3>
+  {/if}
 
-    <svg width={size.width} height={size.height} role="img" aria-label="Theme scores per snippet">
-    {#each rows as row (row.theme.id)}
-    <g class="multiple-graph">
-        <!-- row separator (shared grid line between multiples) -->
-        {#if row.t > 0}
-            <line
-            x1={LABEL_W}
-            x2={size.width - RIGHT_PAD}
-            y1={row.t * ROW_H}
-            y2={row.t * ROW_H}
-            class="sep"
-            />
-        {/if}
+  <div class="inner-chart">
+    <div class="chart">
 
-        <!-- theme name instead of a numbered y-axis -->
-        <text
-            x={LABEL_W - 10}
-            y={row.t * ROW_H + ROW_H / 2}
-            text-anchor="end"
-            dominant-baseline="middle"
-            class="row-label"
-            class:row-label-empty={row.scoredCount === 0}
-        >
-            {row.theme.themeName}
-        </text>
-
-        <!-- the line (D3-generated path); skipped when <2 scored points -->
-        {#if row.path}
-            <path d={row.path} class="line" />
-        {/if}
-
-        <!-- dots: solid for real scores, hollow ghost for missing ones -->
-        {#each row.pts as pt (pt.snippet.snippetId)}
-            <circle
-            cx={pt.x}
-            cy={pt.y}
-            r={hover &&
-                hover.theme.id === row.theme.id &&
-                hover.snippet.snippetId === pt.snippet.snippetId
-                ? DOT_R + 3
-                : DOT_R}
-            class="dot"
-            class:dot-ghost={Number.isNaN(pt.score)}
-            class:dot-active={hover &&
-                hover.theme.id === row.theme.id &&
-                hover.snippet.snippetId === pt.snippet.snippetId}
-            onmouseenter={() => setHover(row, pt)}
-            onmouseleave={() => (hover = null)}
-            role="graphics-symbol"
-            onfocus={() => setHover(row, pt)}
-            onblur={() => (hover = null)}
-            />
+      <div class="labels">
+        {#each rows as row (row.theme.id)}
+          <p
+              x={LABEL_W - 10}
+              y={row.t * ROW_H + ROW_H / 2}
+              height={ROW_H}
+              text-anchor="end"
+              dominant-baseline="middle"
+              class="row-label"
+              class:row-label-empty={row.scoredCount === 0}
+          >
+              {row.theme.themeName}
+          </p>
         {/each}
-        </g>
-    {/each}
+      </div>
+  
+      <svg width={size.width} height={size.height} role="img" aria-label="Theme scores per snippet">
+      {#each rows as row (row.theme.id)}
+      <g class="multiple-graph">
+          <!-- row separator (shared grid line between multiples) -->
+          {#if row.t > 0}
+              <line
+              x1={LABEL_W}
+              x2={size.width - RIGHT_PAD}
+              y1={row.t * ROW_H}
+              y2={row.t * ROW_H}
+              class="sep"
+              />
+          {/if}
+  
+          <!-- the line (D3-generated path); skipped when <2 scored points -->
+          {#if row.path}
+              <path d={row.path} class="line" />
+          {/if}
+  
+          <!-- dots: solid for real scores, hollow ghost for missing ones -->
+          {#each row.pts as pt (pt.snippet.snippetId)}
+              <circle
+              cx={pt.x}
+              cy={pt.y}
+              r={hover &&
+                  hover.theme.id === row.theme.id &&
+                  hover.snippet.snippetId === pt.snippet.snippetId
+                  ? DOT_R + 3
+                  : DOT_R}
+              class="dot"
+              class:dot-ghost={Number.isNaN(pt.score)}
+              class:dot-active={hover &&
+                  hover.theme.id === row.theme.id &&
+                  hover.snippet.snippetId === pt.snippet.snippetId}
+              onmouseenter={() => setHover(row, pt)}
+              onmouseleave={() => (hover = undefined)}
+              role="graphics-symbol"
+              onfocus={() => setHover(row, pt)}
+              onblur={() => (hover = undefined)}
+              />
+          {/each}
+          </g>
+      {/each}
+  
+      <!-- the single shared x-axis baseline; no tick labels -->
+      <line
+          x1={LABEL_W}
+          x2={size.width - RIGHT_PAD}
+          y1={orderedThemes.length * ROW_H}
+          y2={orderedThemes.length * ROW_H}
+          class="axis"
+      />
+      </svg>
+    </div>
 
-    <!-- the single shared x-axis baseline; no tick labels -->
-    <line
-        x1={LABEL_W}
-        x2={size.width - RIGHT_PAD}
-        y1={orderedThemes.length * ROW_H}
-        y2={orderedThemes.length * ROW_H}
-        class="axis"
-    />
-    </svg>
-
-    {#if hover}
+    <!-- {#if hover}
     <div
         class="tooltip"
         style:left={Math.min(hover.cx + 12, size.width - 210)}px;
@@ -213,7 +220,14 @@
         <span class="tt-score">{hover.score.toFixed(2)}</span>
         <div class="tt-text">&ldquo;{hover.snippet.text}&rdquo;</div>
     </div>
-    {/if}
+    {/if} -->
+    <InfoPanel
+      item={hover?.snippet}
+      emptyTitle={'Hover a point…'}
+      emptyHint={'Hovering a point on the line chart and see the theme scores for that snippet.'}
+      headerText={'Snippet Rating'}
+    />
+  </div>
 </div>
   
   <style>
@@ -222,6 +236,15 @@
       font-family: system-ui, sans-serif;
       color: #1b1b25;
     }
+
+    .inner-chart {
+      /* display: grid; */
+      grid-template-columns: 1fr 220px;
+    }
+
+    .chart {
+      display: flex;
+    }
   
     .doc-title {
       margin: 0 0 6px 0;
@@ -229,9 +252,15 @@
       font-weight: 600;
     }
   
+    .labels {
+      text-align: right;
+      text-wrap: nowrap;
+    }
+
     .row-label {
       font-size: 12px;
       fill: #55556b;
+      height: 35px;
     }
   
     .row-label-empty {

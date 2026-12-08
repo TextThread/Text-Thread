@@ -85,7 +85,7 @@
             {#snippet first()}
               <ThemeSmallMultiples
                 bind:size={panelSizes[PANELS.SMALL_MULTIPLE]}
-                selectedItems={listItems.filter((l) => l.checked)}
+                  {selectedItem}
               />
             {/snippet}
             {#snippet second()}
