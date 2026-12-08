@@ -210,17 +210,6 @@
       </svg>
     </div>
 
-    <!-- {#if hover}
-    <div
-        class="tooltip"
-        style:left={Math.min(hover.cx + 12, size.width - 210)}px;
-        style:top={Math.max(hover.cy - 58, 0)}px
-    >
-        <span class="tt-theme">{hover.theme.themeName}</span>
-        <span class="tt-score">{hover.score.toFixed(2)}</span>
-        <div class="tt-text">&ldquo;{hover.snippet.text}&rdquo;</div>
-    </div>
-    {/if} -->
     <InfoPanel
       item={hover?.snippet}
       emptyTitle={'Hover a point…'}
@@ -234,7 +223,7 @@
     .wrapper {
       position: relative;
       font-family: system-ui, sans-serif;
-      color: #1b1b25;
+      color: var(--text);
     }
 
     .inner-chart {
@@ -279,13 +268,13 @@
   
     .line {
       fill: none;
-      stroke: #6d4aff;
+      stroke: var(--accent);
       stroke-width: 1.75;
       stroke-linejoin: round;
     }
   
     .dot {
-      fill: #6d4aff;
+      fill: var(--accent);
       stroke: #fff;
       stroke-width: 1.5;
       cursor: pointer;
@@ -299,41 +288,9 @@
     }
   
     .dot-active {
-      stroke: #4c2ecc;
+      stroke: var(--accent-hover);
     }
   
-    .tooltip {
-      position: absolute;
-      width: 200px;
-      padding: 8px 10px;
-      background: #1b1b25;
-      color: #fff;
-      border-radius: 8px;
-      font-size: 12px;
-      pointer-events: none;
-      z-index: 1;
-    }
-  
-    .tt-theme {
-      font-weight: 600;
-      margin-right: 6px;
-    }
-  
-    .tt-score {
-      color: #b9a8ff;
-      font-weight: 600;
-    }
-  
-    .tt-text {
-      margin-top: 4px;
-      opacity: 0.85;
-      overflow: hidden;
-      display: -webkit-box;
-      line-clamp: 3;
-      -webkit-line-clamp: 3;
-      -webkit-box-orient: vertical;
-    }
-
     .multiple-graph {
         height: calc(100% / 5);
     }
