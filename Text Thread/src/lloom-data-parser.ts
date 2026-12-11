@@ -25,7 +25,7 @@ interface CSVTheme
 {
   id: string;
   index: number;
-  themeName: string;
+  theme_name: string;
 }
 
 const parseCsv = async <CSVType, T>(csvLink: string, mapper: (x: CSVType) => T) => {
@@ -57,7 +57,6 @@ const documentParser: (x: CSVDocument) => [Creator, Document] = (csvDocument: CS
   const document: Document = {
     id: csvDocument.doc_id,
     title: csvDocument.title,
-    date: new Date(csvDocument.date),
     creatorId: creator.id,
     text: csvDocument.text,
     themeScores: csvDocument.theme_scores.split(',').map(x => Number(x)),
@@ -71,7 +70,7 @@ const themeParser:(x: CSVTheme) => Theme = (csvTheme: CSVTheme) => {
   return {
     id: csvTheme.id,
     index: csvTheme.index,
-    themeName: csvTheme.themeName,
+    themeName: csvTheme.theme_name,
   }
 };
 

@@ -9,7 +9,6 @@ export interface Snippet {
 export interface Document {
     id: string;
     title: string;
-    date: Date;
     creatorId: number;
     text: string;
     themeScores: number[];
