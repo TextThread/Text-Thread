@@ -4,8 +4,8 @@ import data, { creators } from './state-data.svelte';
 import type { Creator, Document, Snippet, Theme } from './types';
 
 interface CSVSnippet {
-  snippet_id: number;
-  doc_id: number;
+  snippet_id: string;
+  doc_id: string;
   doc_position: number;
   text: string;
   theme_scores: string;
@@ -13,7 +13,7 @@ interface CSVSnippet {
 
 interface CSVDocument
 {
-  doc_id: number;
+  doc_id: string;
   title: string;
   date: string;
   creator: string;
@@ -25,7 +25,7 @@ interface CSVTheme
 {
   id: string;
   index: number;
-  themeName: string;
+  theme_name: string;
 }
 
 const parseCsv = async <CSVType, T>(csvLink: string, mapper: (x: CSVType) => T) => {
@@ -57,8 +57,7 @@ const documentParser: (x: CSVDocument) => [Creator, Document] = (csvDocument: CS
   const document: Document = {
     id: csvDocument.doc_id,
     title: csvDocument.title,
-    date: new Date(csvDocument.date),
-    creatorId: csvDocument.doc_id,
+    creatorId: creator.id,
     text: csvDocument.text,
     themeScores: csvDocument.theme_scores.split(',').map(x => Number(x)),
   }
@@ -71,7 +70,7 @@ const themeParser:(x: CSVTheme) => Theme = (csvTheme: CSVTheme) => {
   return {
     id: csvTheme.id,
     index: csvTheme.index,
-    themeName: csvTheme.themeName,
+    themeName: csvTheme.theme_name,
   }
 };
 

@@ -1,15 +1,14 @@
 export interface Snippet {
-    snippetId: number;
-    documentId: number;
+    snippetId: string;
+    documentId: string;
     documentPosition: number;
     text: string;
     themeScores: number[];
 };
 
 export interface Document {
-    id: number;
+    id: string;
     title: string;
-    date: Date;
     creatorId: number;
     text: string;
     themeScores: number[];
@@ -18,7 +17,7 @@ export interface Document {
 export interface Creator {
     id: number;
     name: string;
-    documentIds: number[];
+    documentIds: string[];
     themeScores: number[];
 }
 
