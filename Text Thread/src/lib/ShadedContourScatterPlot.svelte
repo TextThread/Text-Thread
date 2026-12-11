@@ -1015,8 +1015,8 @@ function selectSeries(key: string) {
 
   svg {
     display: block;
-    background: #fdfdff;
-    border: 1px solid #ecebf5;
+    background: var(--bg);
+    border: 1px solid var(--border);
     border-radius: 12px;
     cursor: grab;
     touch-action: none; /* let d3-zoom handle touch gestures */
@@ -1041,9 +1041,9 @@ function selectSeries(key: string) {
 
   .zoom-indicator {
     font-size: 11px;
-    color: #8a84a3;
-    background: rgba(255, 255, 255, 0.85);
-    border: 1px solid #ecebf5;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--border);
     border-radius: 999px;
     padding: 3px 8px;
   }
@@ -1051,9 +1051,9 @@ function selectSeries(key: string) {
   .hud-btn {
     font-size: 14px;
     line-height: 1;
-    color: #1f1b33;
-    background: rgba(255, 255, 255, 0.9);
-    border: 1px solid #ecebf5;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--border);
     border-radius: 999px;
     width: 26px;
     height: 26px;
@@ -1065,8 +1065,8 @@ function selectSeries(key: string) {
   }
 
   .hud-btn:hover {
-    border-color: #6d4aff;
-    color: #6d4aff;
+    border-color: var(--accent);
+    color: var(--accent);
   }
 
     .bottom-controls {
@@ -1087,16 +1087,16 @@ function selectSeries(key: string) {
     align-items: center;
     gap: 8px;
     font-size: 11px;
-    color: #4a4560;
-    background: rgba(255, 255, 255, 0.9);
-    border: 1px solid #ecebf5;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--border);
     border-radius: 999px;
     padding: 4px 12px;
   }
 
   .threshold input[type='range'] {
     width: 140px;
-    accent-color: #6d4aff;
+    accent-color: var(--accent);
     cursor: pointer;
   }
 
@@ -1122,11 +1122,11 @@ function selectSeries(key: string) {
     gap: 6px;
     font-size: 12px;
     padding: 4px 10px;
-    border: 1px solid #ecebf5;
     border-radius: 999px;
-    background: #fff;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--border);
     cursor: pointer;
-    color: #1f1b33;
   }
 
   .chip.off {
@@ -1144,8 +1144,8 @@ function selectSeries(key: string) {
   .tooltip {
     position: absolute;
     pointer-events: none;
-    background: #221d33;
-    color: #fff;
+    background: var(--bg);
+    color: var(--text);
     padding: 8px 10px;
     border-radius: 8px;
     font-size: 12px;

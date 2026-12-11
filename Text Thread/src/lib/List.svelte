@@ -450,8 +450,8 @@
 
 <style>
     .panel {
-        background: #ffffff;
-        border: 1px solid #ecebf5;
+        background: var(--bg);
+        border: 1px solid var(--border);
         border-radius: 14px;
         padding: 12px;
         font-family: ui-sans-serif, system-ui, sans-serif;
@@ -463,7 +463,7 @@
         display: flex;
         align-items: center;
         gap: 8px;
-        background: #f7f6fc;
+        background: var(--bg);
         border: 1px solid #ecebf5;
         border-radius: 10px;
         padding: 8px 12px;
@@ -471,7 +471,7 @@
     }
 
     .filter-bar:focus-within {
-        border-color: var(--theme-color);
+        border-color: var(--accent);
     }
 
     .icon {
@@ -513,13 +513,13 @@
         align-items: center;
         gap: 10px;
         width: 100%;
-        padding: 8px 10px;
+        padding: 3px 5px;
         border: none;
         border-radius: 8px;
         background: transparent;
         cursor: pointer;
         font: inherit;
-        color: #1f1b33;
+        color: var(--text);
         text-align: left;
         transition: background 0.15s ease;
     }
@@ -529,13 +529,13 @@
     }
 
     .row.checked {
-        background: #e7e6ec;
+        background: var(--hover);
     }
 
     .checkbox {
         width: 18px;
         height: 18px;
-        border: 2px solid #d4d0e8;
+        border: 2px solid var(--border);
         border-radius: 5px;
         display: inline-flex;
         align-items: center;
@@ -547,8 +547,8 @@
     }
 
     .row.checked .checkbox {
-        background: var(--theme-color);
-        border-color: var(--theme-color);
+        background: var(--accent);
+        border-color: var(--accent);
         color: #fff;
     }
 
@@ -575,11 +575,11 @@
 
     .row.checked .spark rect {
         filter: brightness(80%);
-        fill: var(--theme-color);
+        fill: var(--accent);
     }
 
     .spark rect {
-        fill: var(--theme-color);
+        fill: var(--accent);
         shape-rendering: crispEdges;
     }
 
@@ -594,15 +594,15 @@
         margin-top: 8px;
         padding: 6px 10px 2px;
         font-size: 12px;
-        color: #9b93b8;
-        border-top: 1px solid #f0eff8;
+        color: var(--text);
+        border-top: 1px solid var(--border-strong);
     }
 
     /* ---------- filter panel ---------- */
 
     .filters {
-        background: #f7f6fc;
-        border: 1px solid #ecebf5;
+        background: var(--bg);
+        border: 1px solid var(--border);
         border-radius: 10px;
         padding: 5px;
         margin-bottom: 8px;
@@ -639,12 +639,12 @@
     .field-select {
         appearance: none;
         border: 1px solid #dcd8ee;
-        background: #fff;
+        background: var(--bg);
         border-radius: 8px;
         padding: 2px 26px 2px 10px;
         font: inherit;
         font-size: 13px;
-        color: #1f1b33;
+        color: var(--text);
         cursor: pointer;
         background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238a84a3' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
         background-repeat: no-repeat;
@@ -655,15 +655,15 @@
 
     .field-select:focus {
         outline: none;
-        border-color: var(--theme-color);
+        border-color: var(--accent);
     }
 
     /* joined segmented pill with vertical dividers */
     .segment {
         display: inline-flex;
-        border: 1px solid #dcd8ee;
+        border: 1px solid var(--border);
         border-radius: 8px;
-        background: #fff;
+        background: var(--bg);
         overflow: hidden;
         flex-shrink: 0;
     }
@@ -673,7 +673,7 @@
         background: transparent;
         font: inherit;
         font-size: 12px;
-        color: #1f1b33;
+        color: var(--text);
         padding: 2px 6px;
         cursor: pointer;
         transition:
@@ -698,11 +698,11 @@
     }
 
     .seg-btn:hover:not(.active) {
-        background: #f0eefe;
+        background: var(--hover);
     }
 
     .seg-btn.active {
-        background: var(--theme-color);
+        background: var(--accent);
         color: #fff;
     }
 
@@ -724,8 +724,8 @@
     }
 
     .remove:hover {
-        background: #edeaff;
-        color: var(--theme-color);
+        background: var(--hover);
+        color: var(--accent);
     }
 
     .add-row {
@@ -743,7 +743,7 @@
         height: 26px;
         border-radius: 50%;
         border: none;
-        background: var(--theme-color);
+        background: var(--accent);
         color: #fff;
         cursor: pointer;
         display: inline-flex;
@@ -758,7 +758,7 @@
     }
 
     .add:hover {
-        background: #5a38e8;
+        background: var(--accent-hover);
     }
 
     /* ---------- master toggle ---------- */
@@ -787,7 +787,7 @@
     .toggle-track {
         width: 34px;
         height: 20px;
-        background: #dcd8ee;
+        background: var(--bg);
         border-radius: 999px;
         position: relative;
         transition: background 0.15s ease;
@@ -800,14 +800,14 @@
         left: 2px;
         width: 16px;
         height: 16px;
-        background: #fff;
+        background: var(--bg);
         border-radius: 50%;
         transition: transform 0.15s ease;
         box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
     }
 
     .toggle-input:checked + .toggle-track {
-        background: var(--theme-color);
+        background: var(--accent);
     }
 
     .toggle-input:checked + .toggle-track .toggle-knob {
@@ -815,7 +815,7 @@
     }
 
     .toggle-input:focus-visible + .toggle-track {
-        outline: 2px solid var(--theme-color);
+        outline: 2px solid var(--accent);
         outline-offset: 2px;
     }
 </style>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import './lloom-data-parser'
-  import type { Size, ListItem } from './types'
+  import type { Document, Size, ListItem, SelectableBase } from './types'
   import Spacer from './lib/Spacer.svelte'
   import SplitView from './lib/SplitView.svelte'
   import PDFViewer from './lib/PDFViewer.svelte'
@@ -20,13 +20,16 @@
   }
 
   const margin = 40;
+  let pdfLink = $state('');
   let panelSizes = $state<Record<string, Size>>(Object.values(PANELS).map((x: string) => {
     const o: Record<string, Size> = {};
     o[x] = { width: 0, height: 0 };
     return o
   }).reduce((x, y) => ({...x, ...y})));
   let selectedCreators = $state<Record<string | number, boolean>>({});
+  let selectedCreatorId = $state<string | number | undefined>(undefined);
   let selectedDocuments = $state<Record<string | number, boolean>>({});
+  let selectedDocumentId = $state<string | number | undefined>(undefined);
   let [listItems, listGroups] = $derived.by(() => {
     const documentList = documents.map<ListItem>((d) => ({
       ...d,
@@ -40,11 +43,37 @@
       set checked(value: boolean) { selectedCreators[c.id] = value },
     }));
     
-    return mode.selectableMode == 'creator' ? [documentList, creatorList] : [creatorList, documentList]
+    return mode.selectableMode == 'creator' ? [creatorList, documentList] : [documentList, creatorList];
   });
+  let selectedItem = $derived.by(() => {
+    return listItems.find((l) => mode.selectableMode == 'creator' ? l.id == selectedCreatorId : l.id == selectedDocumentId);
+  });
+
+  $inspect(pdfLink);
 
   const onSelectListItem = (item: ListItem) => {
     item.checked = !item.checked;
+  }
+
+  const onSelectItem = (item: SelectableBase) => {
+    if (mode.selectableMode == 'creator') {
+      if (selectedCreatorId == item?.id) {
+        selectedCreatorId = undefined;
+        return;
+      }
+
+      selectedCreatorId = item?.id;
+      return;
+    }
+
+    if (selectedDocumentId == item?.id) {
+      selectedDocumentId = undefined;
+      pdfLink = '';
+      return;
+    }
+    
+    pdfLink = `documents/${(item as Document).documentId}.pdf`;
+    selectedDocumentId = item?.id;
   }
 </script>
 
@@ -55,46 +84,50 @@
   style:width={`calc(100vw - ${2 * margin + 2}px)`}
   style:align-self='center'
 >
-  <SplitView orientation="horizontal" size1={panelSizes[PANELS.READER]}>
+  <SplitView orientation="horizontal" bind:size1={panelSizes[PANELS.LIST]} percentSplit={25} showSecond={true}>
     {#snippet first()}
-      <PDFViewer url="./documents/InfoVis Project Proposal.pdf" />
+      <List
+        bind:items={listItems}
+      />
     {/snippet}
     {#snippet second()}
-      <SplitView orientation="vertical">
+      <SplitView orientation="horizontal" showSecond={selectedItem !== undefined}>
         {#snippet first()}
-          <SplitView orientation="horizontal" bind:size1={panelSizes[PANELS.SCATTER_PLOT]} bind:size2={panelSizes[PANELS.SMALL_MULTIPLE]}>
+          <SplitView orientation="vertical" bind:size1={panelSizes[PANELS.SCATTER_PLOT]} bind:size2={panelSizes[PANELS.PARALLEL_COORDINATED]}>
             {#snippet first()}
-            <ShadedContourScatterPlot 
-              bind:size={panelSizes[PANELS.SCATTER_PLOT]}
-              onSelectItem={onSelectListItem}
-              selectableItems={listGroups}
-            />
+              <ShadedContourScatterPlot 
+                bind:size={panelSizes[PANELS.SCATTER_PLOT]}
+                onSelectItem={onSelectItem}
+                selectableItems={listItems.filter((l) => l.checked).length == 0 ? listItems : listItems.filter((l) => l.checked)}
+              />
             {/snippet}
             {#snippet second()}
-              <ThemeSmallMultiples
-                bind:size={panelSizes[PANELS.SMALL_MULTIPLE]}
-                selectedItems={listGroups.filter((l) => l.checked)}
+              <ThemeComparisonChart
+                checkedGroups={listItems.filter((l) => l.checked).length == 0 ? listItems : listItems.filter((l) => l.checked)}
+                size={panelSizes[PANELS.PARALLEL_COORDINATED]}
+                {onSelectItem}
+                {selectedItem}
               />
             {/snippet}
           </SplitView>
         {/snippet}
         {#snippet second()}
-          <SplitView orientation="horizontal" size1={panelSizes[PANELS.LIST]} size2={panelSizes[PANELS.PARALLEL_COORDINATED]}>
-            {#snippet first()}
-              <List
-                bind:items={listItems}
-                --theme-color='#6d4aff'
-              />
+        {#if selectedItem}
+            <SplitView orientation="vertical" percentSplit={20} bind:size1={panelSizes[PANELS.SMALL_MULTIPLE]} bind:size2={panelSizes[PANELS.READER]}>
+              {#snippet first()}
+                <ThemeSmallMultiples
+                  bind:size={panelSizes[PANELS.SMALL_MULTIPLE]}
+                  {selectedItem}
+                />
+              {/snippet}
+              {#snippet second()}
+                <PDFViewer url={pdfLink} />
+              {/snippet}
+            </SplitView>
+            {/if}
             {/snippet}
-            {#snippet second()}
-              <ThemeComparisonChart
-                checkedGroups={listItems.filter((l) => l.checked)}
-              />
-            {/snippet}
-          </SplitView>
-        {/snippet}
-      </SplitView>
-    {/snippet}
+    </SplitView>
+  {/snippet}
   </SplitView>
 </section>
 
