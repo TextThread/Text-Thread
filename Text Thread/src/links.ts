@@ -1,9 +1,9 @@
 import svelteLogo from './assets/svelte.svg'
 import viteLogo from './assets/vite.svg'
 
-export const snippetCsvLink = './data/NMS_snippets_all_dummy_scores.csv';
-export const documentCsvLink = './data/NMS_docs_all_dummy_scores.csv';
-export const themeCsvLink = './data/NMS_dummy_5_themes.csv';
+export const snippetCsvLink = './data/Dummy_NMS_Snippet_Records.csv';
+export const documentCsvLink = './data/Dummy_NMS_Document_Records.csv';
+export const themeCsvLink = './data/Dummy_NMS_Themes.csv';
 
 export const documentationLinks = [
     {
