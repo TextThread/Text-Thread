@@ -15,7 +15,6 @@ interface CSVDocument
 {
   doc_id: string;
   title: string;
-  date: string;
   creator: string;
   text: string;
   theme_scores: string;
