@@ -84,7 +84,7 @@
   style:width={`calc(100vw - ${2 * margin + 2}px)`}
   style:align-self='center'
 >
-  <SplitView orientation="horizontal" size1={panelSizes[PANELS.LIST]} percentSplit={25} showSecond={true}>
+  <SplitView orientation="horizontal" bind:size1={panelSizes[PANELS.LIST]} percentSplit={25} showSecond={true}>
     {#snippet first()}
       <List
         bind:items={listItems}
@@ -93,7 +93,7 @@
     {#snippet second()}
       <SplitView orientation="horizontal" showSecond={selectedItem !== undefined}>
         {#snippet first()}
-          <SplitView orientation="vertical" size1={panelSizes[PANELS.SCATTER_PLOT]} size2={panelSizes[PANELS.PARALLEL_COORDINATED]}>
+          <SplitView orientation="vertical" bind:size1={panelSizes[PANELS.SCATTER_PLOT]} bind:size2={panelSizes[PANELS.PARALLEL_COORDINATED]}>
             {#snippet first()}
               <ShadedContourScatterPlot 
                 bind:size={panelSizes[PANELS.SCATTER_PLOT]}
@@ -103,7 +103,7 @@
             {/snippet}
             {#snippet second()}
               <ThemeComparisonChart
-                checkedGroups={listItems.filter((l) => l.checked)}
+                checkedGroups={listItems.filter((l) => l.checked).length == 0 ? listItems : listItems.filter((l) => l.checked)}
                 size={panelSizes[PANELS.PARALLEL_COORDINATED]}
                 {onSelectItem}
                 {selectedItem}
@@ -113,7 +113,7 @@
         {/snippet}
         {#snippet second()}
         {#if selectedItem}
-            <SplitView orientation="vertical" percentSplit={20} size1={panelSizes[PANELS.SMALL_MULTIPLE]} size2={panelSizes[PANELS.READER]}>
+            <SplitView orientation="vertical" percentSplit={20} bind:size1={panelSizes[PANELS.SMALL_MULTIPLE]} bind:size2={panelSizes[PANELS.READER]}>
               {#snippet first()}
                 <ThemeSmallMultiples
                   bind:size={panelSizes[PANELS.SMALL_MULTIPLE]}
