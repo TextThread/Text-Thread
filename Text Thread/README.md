@@ -18,8 +18,9 @@ git clone git@github.com:TextThread/Text-Thread.git
 ```
 cd '.\Text Thread\'
 ```
-3. Run Vite to build
+3. Run Vite to build and run
 ```
 pnpm build
+pnpm vite
 ```
 4. Open the browser to the correct port, by default it's 5173: http://localhost:5173.

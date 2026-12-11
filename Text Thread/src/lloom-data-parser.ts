@@ -1,6 +1,6 @@
 import Papa from 'papaparse'
 import { documentCsvLink, snippetCsvLink, themeCsvLink } from './links'
-import data, { creators } from './state-data.svelte';
+import data from './state-data.svelte';
 import type { Creator, Document, Snippet, Theme } from './types';
 
 interface CSVSnippet {
@@ -79,12 +79,10 @@ const themeParser:(x: CSVTheme) => Theme = (csvTheme: CSVTheme) => {
   data.snippets.push(...await parseCsv(snippetCsvLink, snippetParser));  
   data.themes.push(...await parseCsv(themeCsvLink, themeParser));  
   const creatorDocumentPairs = await parseCsv(documentCsvLink, documentParser);
-  console.log("1");
   data.documents.push(...creatorDocumentPairs.map(([_, document]) => document));
-  console.log("2");
   const creatorCounter: Record<number, number> = {};
   creatorDocumentPairs.forEach(([creator, document], index) => {
-    console.log(`Parsing document: ${document.title}`);
+    console.log(`Parsing document: ${document.name}`);
     const foundCreatorIndex = data.creators.findIndex((creator2) => {
       return creator.name == creator2.name;
     });
@@ -96,13 +94,17 @@ const themeParser:(x: CSVTheme) => Theme = (csvTheme: CSVTheme) => {
       
       creatorCounter[creator.id]++;
       const m = creatorCounter[creator.id];
+      // Helper to find the running average
       const y = (w: number, x_m: number) => (1/m)*((m - 1) * w + x_m);
-      console.log(creator);
-      creator.themeScores.forEach((themeScore, i) => {
 
-        const w = data.creators.at(foundCreatorIndex)!.themeScores[i];
-        data.creators.at(foundCreatorIndex)!.themeScores[i] = y(w, themeScore);
-      });
+      if (data.creators.at(foundCreatorIndex)!.themeScores.length == 0) {
+        data.creators.at(foundCreatorIndex)!.themeScores = document.themeScores;
+      } else {
+        document.themeScores.forEach((themeScore, i) => {
+          const w = data.creators.at(foundCreatorIndex)!.themeScores[i];
+          data.creators.at(foundCreatorIndex)!.themeScores[i] = y(w, themeScore);
+        });
+      }
     }
     else
     {

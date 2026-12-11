@@ -20,17 +20,15 @@
   import { zoom as d3zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom';
   import { select } from 'd3-selection';
   import { onMount } from 'svelte';
-  import type { Document, Theme } from '../types';
+  import type { Size, ListItem } from '../types';
+  import { themes } from '../state-data.svelte'
 
   const PALETTE = ['#6d4aff', '#00a6a0', '#e2574c', '#d98e04', '#3b7dd8', '#b04ac7'];
   const MAX_CELLS = 600_000;
   const ZOOM_FACTOR = 1.4;
 
   let {
-    documents,
-    themes,
-    width = $bindable(720),
-    height = $bindable(480),
+    size = $bindable({ width: 720, height: 480 }),
     /** Grid cell size in world px; refined up on zoom. */
     cell = 5,
     /** Minimum grid cell allowed after zoom refinement. */
@@ -39,7 +37,7 @@
     bandwidth = 0.09,
     /** Number of iso-levels per theme. */
     levels = 7,
-    /** Adapt kernel size to local document density (AKDE-flavored). */
+    /** Adapt kernel size to local item density (AKDE-flavored). */
     adaptive = true,
     /** Opacity of each iso-band; bands blend with mix-blend-mode: multiply. */
     bandOpacity = 0.32,
@@ -54,12 +52,10 @@
     pointColor = '#2b2740',
     pointRadius = 3.2,
     maxZoom = 12,
-    onSelectDoc,
+    selectableItems,
+    onSelectItem,
   }: {
-    documents: Document[];
-    themes: Theme[];
-    width?: number;
-    height?: number;
+    size?: Size;
     cell?: number;
     minCell?: number;
     bandwidth?: number;
@@ -72,10 +68,9 @@
     pointColor?: string;
     pointRadius?: number;
     maxZoom?: number;
-    onSelectDoc?: (d: Document) => void;
+    selectableItems: ListItem[];
+    onSelectItem: (d: ListItem) => void;
   } = $props();
-
-  $inspect(width);
 
   // ---------- math helpers ----------
 
@@ -181,7 +176,7 @@
   // ---------- 1. normalized score matrix (per theme, min-max to [0,1]) ----------
 
   const normScores = $derived.by(() => {
-    const nD = documents.length;
+    const nD = selectableItems.length;
     const cols = themes.map((t) => t.index);
     const out: number[][] = Array.from({ length: nD }, () => []);
     if (!nD) return out;
@@ -189,7 +184,7 @@
     const hi: number[] = Array(cols.length).fill(-Infinity);
     for (let i = 0; i < nD; i++) {
       for (let c = 0; c < cols.length; c++) {
-        const v = documents[i].themeScores[cols[c]] ?? 0;
+        const v = selectableItems[i].themeScores[cols[c]] ?? 0;
         lo[c] = Math.min(lo[c], v);
         hi[c] = Math.max(hi[c], v);
       }
@@ -197,7 +192,7 @@
     for (let i = 0; i < nD; i++) {
       for (let c = 0; c < cols.length; c++) {
         const span = hi[c] - lo[c];
-        out[i][c] = span > 1e-9 ? (documents[i].themeScores[cols[c]] - lo[c]) / span : 0.5;
+        out[i][c] = span > 1e-9 ? (selectableItems[i].themeScores[cols[c]] - lo[c]) / span : 0.5;
       }
     }
     return out;
@@ -212,10 +207,10 @@
   const themePix = $derived.by(() => {
     const nT = themes.length;
     if (!nT) return [] as [number, number][];
-    if (nT === 1) return [[width / 2, height / 2] as [number, number]];
+    if (nT === 1) return [[size.width / 2, size.height / 2] as [number, number]];
     if (nT === 2) {
-      const cx = width / 2, cy = height / 2;
-      const rx = (width / 2 - ANCHOR_PAD), ry = (height / 2 - ANCHOR_PAD);
+      const cx = size.width / 2, cy = size.height / 2;
+      const rx = (size.width / 2 - ANCHOR_PAD), ry = (size.height / 2 - ANCHOR_PAD);
       return [
         [cx - rx, cy - ry * 0] as [number, number],
         [cx + rx, cy + ry * 0] as [number, number],
@@ -235,8 +230,8 @@
       x0 = Math.min(x0, x); x1 = Math.max(x1, x);
       y0 = Math.min(y0, y); y1 = Math.max(y1, y);
     }
-    let iw = $derived(width - 2 * ANCHOR_PAD);
-    let ih = $derived(height - 2 * ANCHOR_PAD);
+    let iw = $derived(size.width - 2 * ANCHOR_PAD);
+    let ih = $derived(size.height - 2 * ANCHOR_PAD);
     let sx = $derived(x1 - x0 < 1e-9 ? 1 : iw / (x1 - x0));
     let sy = $derived(y1 - y0 < 1e-9 ? 1 : ih / (y1 - y0));
     let s = $derived(Math.min(sx, sy));
@@ -246,13 +241,13 @@
     ]);
   });
 
-  // ---------- 3. document positions ----------
+  // ---------- 3. Item positions ----------
   // Barycentric placement: pos = Σ wᵃ · anchorₐ / Σ wᵃ, with wᵃ = normScoreᵃ
   // raised to `attraction` (sharpening pulls strong scorers toward their
   // theme). A small deterministic offset spreads coincident docs.
 
   const docPix = $derived.by(() => {
-    const nD = documents.length;
+    const nD = selectableItems.length;
     const nT = themes.length;
     const out: [number, number][] = [];
     if (!nD || !nT || !themePix.length) return Array.from({ length: nD }, () => [0, 0]);
@@ -274,11 +269,11 @@
       }
     }
     if (jitter) {
-      const r = Math.min(width, height) * 0.006;
+      const r = Math.min(size.width, size.height) * 0.006;
       for (let i = 0; i < nD; i++) {
         // deterministic pseudo-random angle from doc id
-        const ang = ((documents[i].id * 2654435761) % 9973) / 9973 * Math.PI * 2;
-        const rad = ((documents[i].id * 40503) % 997) / 997 * r;
+        const ang = ((selectableItems[i].id * 2654435761) % 9973) / 9973 * Math.PI * 2;
+        const rad = ((selectableItems[i].id * 40503) % 997) / 997 * r;
         out[i] = [out[i][0] + Math.cos(ang) * rad, out[i][1] + Math.sin(ang) * rad];
       }
     }
@@ -314,7 +309,7 @@
       .scaleExtent([1, maxZoom])
       .translateExtent([
         [0, 0],
-        [width, height],
+        [size.width, size.height],
       ])
       .on('zoom', (e: any) => {
         const t = e.transform;
@@ -351,7 +346,7 @@
   }
 
   // Debounced grid refinement matched to the current zoom level
-  let effCell = $state(cell);
+  let effCell = $derived(cell);
   $effect(() => {
     const k = view.k;
     const pending = setTimeout(() => {
@@ -360,12 +355,12 @@
     return () => clearTimeout(pending);
   });
 
-  // ---------- 6. adaptive kernels (world units, over document points) ----------
+  // ---------- 6. adaptive kernels (world units, over item points) ----------
 
   const sigmas = $derived.by(() => {
     const pts = docPix;
     const n = pts.length;
-    const base = bandwidth * Math.min(width, height);
+    const base = bandwidth * Math.min(size.width, size.height);
     if (!adaptive || n < 4) return pts.map(() => base);
     const k = Math.min(8, n - 1);
     const dAvg = pts.map(([x, y], i) => {
@@ -383,7 +378,7 @@
 
   // ---------- 7. contour bands ----------
   // Each theme defines one value field: the theme's normalized scores at the
-  // document positions, kernel-interpolated, iso-contoured, and shade-
+  // Item positions, kernel-interpolated, iso-contoured, and shade-
   // darkened by level (the paper's value-shaded topographic rendering).
 
   const bandGroups = $derived.by(() => {
@@ -392,13 +387,13 @@
 
     let c = effCell;
     const guard = () => {
-      const nxg = Math.ceil(width / c), nyg = Math.ceil(height / c);
+      const nxg = Math.ceil(size.width / c), nyg = Math.ceil(size.height / c);
       if (nxg * nyg > MAX_CELLS) c *= Math.sqrt((nxg * nyg) / MAX_CELLS);
     };
     guard(); guard();
 
-    const nx = Math.max(2, Math.ceil(width / c));
-    const ny = Math.max(2, Math.ceil(height / c));
+    const nx = Math.max(2, Math.ceil(size.width / c));
+    const ny = Math.max(2, Math.ceil(size.height / c));
     const pg = geoPath();
 
     return visibleSeries.map((s) => {
@@ -444,7 +439,7 @@
       const uniq = [...new Set(th)];
       if (!uniq.length) return { series: s, bands: [] as { d: string; fill: string }[] };
 
-      const cs = contours().size([nx, ny]).thresholds(uniq)(field);
+      const cs = contours().size([nx, ny]).thresholds(uniq)(field as unknown as number[]);
       return {
         series: s,
         bands: cs.map((ct: any, i: any) => ({
@@ -467,10 +462,10 @@
   }
 
   function onMove(e: MouseEvent) {
-    if (!svgEl || !documents.length) return;
+    if (!svgEl || !selectableItems.length) return;
     const r = svgEl.getBoundingClientRect();
-    const mx = (e.clientX - r.left) * (width / r.width);
-    const my = (e.clientY - r.top) * (height / r.height);
+    const mx = (e.clientX - r.left) * (size.width / r.width);
+    const my = (e.clientY - r.top) * (size.height / r.height);
     mouse = { x: mx, y: my };
     const [wx, wy] = toWorld(mx, my);
     const snap = 20 / view.k;
@@ -501,7 +496,7 @@
     const isClick =
       downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 5;
     downAt = null;
-    if (isClick && hoverIdx !== null && onSelectDoc) onSelectDoc(documents[hoverIdx]);
+    if (isClick && hoverIdx !== null && onSelectItem) onSelectItem(selectableItems[hoverIdx]);
   }
 
   const fmtDate = (d: Date) =>
@@ -509,16 +504,17 @@
   const fmtScore = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2));
 </script>
 
-<div class="topo-wrap" style:width={`${width}px`} style:height={`${height}px`} >
+<div class="topo-wrap" style:width={`${size.width}px`} style:height={`${size.height}px`} >
   <div class="canvas-frame">
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <svg
       bind:this={svgEl}
-      style:width={`${width}px`}
-      style:height={`${height}px`}
+      style:width={`${size.width}px`}
+      style:height={`${size.height}px`}
       
       viewBox="0 0 auto auto"
       role="img"
-      aria-label="Zoomable value-shaded topographic document map"
+      aria-label="Zoomable value-shaded topographic item map"
       onmousemove={onMove}
       onmousedown={onDown}
       onmouseup={onUp}
@@ -541,40 +537,20 @@
           </g>
         {/each}
 
-        <!-- DOCUMENTS: the scatter points -->
-        {#each documents as doc, i}
+        <!-- ITEMS: the scatter points -->
+        {#each selectableItems as item, i}
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <!-- svelte-ignore a11y_click_events_have_key_events -->
           <circle
             cx={docPix[i]?.[0]}
             cy={docPix[i]?.[1]}
             r={pointRadius / view.k}
             fill={hoverIdx === i ? '#6d4aff' : pointColor}
-            onclick={() => onSelectDoc(doc)}
+            onclick={() => onSelectItem(item)}
           >
-            <title>{doc.title}</title>
+            <title>{item.name}</title>
           </circle>
         {/each}
-
-        <!-- THEMES: anchor nodes that define the topography -->
-        <!--{#each themes as t, a}
-          {#if themePix[a]}
-            <g class:hot={hoverTheme === a} class="theme-node">
-              <path
-                d="M {themePix[a][0]} {themePix[a][1] - 7}
-                   L {themePix[a][0] + 7} {themePix[a][1]}
-                   L {themePix[a][0]} {themePix[a][1] + 7}
-                   L {themePix[a][0] - 7} {themePix[a][1]} Z"
-                fill={series[a]?.color}
-                stroke="#fff"
-                stroke-width="1.5"
-              />
-              <text
-                x={themePix[a][0] + 12}
-                y={themePix[a][1] + 4}
-                font-size={11 / view.k}
-              >{t.themeName}</text>
-            </g>
-          {/if}
-        {/each}-->
       </g>
     </svg>
 
@@ -599,24 +575,26 @@
     {/each}
   </div>
 
-  {#if hoverIdx !== null && documents[hoverIdx] && mouse}
-    {@const doc = documents[hoverIdx]}
+  {#if hoverIdx !== null && selectableItems[hoverIdx] && mouse}
+    {@const item = selectableItems[hoverIdx]}
     <div
       class="tooltip"
-      style="left:{clamp(mouse.x + 12, 4, width - 170)}px; top:{Math.max(mouse.y - 10, 4)}px"
+      style="left:{clamp(mouse.x + 12, 4, size.width - 170)}px; top:{Math.max(mouse.y - 10, 4)}px"
     >
-      <strong>{doc.title}</strong>
-      <div class="meta">{fmtDate(doc.date)}</div>
+      <strong>{item.name}</strong>
+      {#if 'date' in item}
+      <div class="meta">{fmtDate(item.date)}</div>
+      {/if}
       {#each themes as t, a}
-        {#if doc.themeScores[t.index] !== undefined}
-          <div><span style="color:{series[a]?.color}">●</span> {t.themeName}: {fmtScore(doc.themeScores[t.index])}</div>
+        {#if item.themeScores[t.index] !== undefined}
+          <div><span style="color:{series[a]?.color}">●</span> {t.themeName}: {fmtScore(item.themeScores[t.index])}</div>
         {/if}
       {/each}
     </div>
   {:else if hoverTheme !== null && themes[hoverTheme] && mouse}
     <div
       class="tooltip"
-      style="left:{clamp(mouse.x + 12, 4, width - 170)}px; top:{Math.max(mouse.y - 10, 4)}px"
+      style="left:{clamp(mouse.x + 12, 4, size.width - 170)}px; top:{Math.max(mouse.y - 10, 4)}px"
     >
       <strong>Theme: {themes[hoverTheme].themeName}</strong>
     </div>
@@ -648,21 +626,8 @@
     cursor: grabbing;
   }
 
-  circle,
-  .theme-node {
+  circle {
     pointer-events: all;
-  }
-
-  .theme-node text {
-    font-weight: 600;
-    fill: #1f1b33;
-    paint-order: stroke;
-    stroke: #fdfdff;
-    stroke-width: 3px;
-  }
-
-  .theme-node.hot text {
-    fill: #6d4aff;
   }
 
   .hud {

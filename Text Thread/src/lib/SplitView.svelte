@@ -1,21 +1,21 @@
 <!-- SplitView.svelte -->
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import type { Size } from '../types';
+  import { ElementRect } from "runed";
+
 
   interface Props {
-    width1?: number;
-    height1?: number;
-    width2?: number;
-    height2?: number;
+    size1?: Size;
+    size2?: Size;
     orientation?: 'horizontal' | 'vertical';
     first: Snippet;
     second: Snippet;
   }
+
   let { 
-    width1 = $bindable(0),
-    height1 = $bindable(0),
-    width2 = $bindable(0),
-    height2 = $bindable(0),
+    size1 = $bindable({ height: 0, width: 0}),
+    size2 = $bindable({ height: 0, width: 0}),
     orientation = 'horizontal',
     first,
     second
@@ -28,23 +28,27 @@
     {
       if ((this.#first && !swapped) || (!this.#first && swapped))
       {
-        width1 = value;
+        size1 = { ...size1, width: value };
+        // size1.width = value;
       }
       else
       {
-        width2 = value;
+        size2 = { ...size2, width: value };
+        // size2.width = value;
       }
     }
-
+    
     set height(value: number)
     {
       if ((this.#first && !swapped) || (!this.#first && swapped))
       {
-        height1 = value;
+        size1 = { ...size1, height: value };
+        // size1.height = value;
       }
       else
       {
-        height2 = value;
+        size2 = { ...size2, height: value };
+        // size2.height = value;
       }
     }
 
@@ -54,6 +58,23 @@
     }
   }
 
+  let divider = $state<HTMLDivElement | undefined>(undefined);
+  let toolbar = $state<HTMLDivElement | undefined>(undefined);
+  const dividerRect = new ElementRect(() => divider);
+  const toolbarRect = new ElementRect(() => toolbar);
+  let dividerToolBarPosition = $derived.by(() => {
+    let position = { x: dividerRect.current?.x, y: dividerRect.current?.y };
+    
+    if (orientation === 'horizontal' && position?.y) {
+      position.y += (dividerRect.current?.height ?? 0) / 2;
+    } else if (orientation === 'vertical' && position?.x) {
+      position.x += (dividerRect.current?.width ?? 0) / 2;
+    }
+    position.x -= toolbarRect.current.width / 2;
+    position.y -= toolbarRect.current.height / 2;
+
+    return position;
+  });
   let panel1 = new Panel(true);
   let panel2 = new Panel(false);
 
@@ -62,6 +83,18 @@
   let firstSize = $state(50);
   let swapped = $state(false);
   let dragging = $state(false);
+
+  const onSwap = () => {
+    swapped = !swapped;
+    const size1Temp = size1;
+    size1 = size2;
+    size2 = size1Temp;
+  }
+
+  const onReset = () => {
+    firstSize = 50;
+    swapped = false;
+  }
 
   function onPointerDown(e: PointerEvent) {
     e.preventDefault();
@@ -108,16 +141,19 @@
     aria-orientation={orientation === 'horizontal' ? 'vertical' : 'horizontal'}
     title="Drag to resize · double-click to swap"
     onpointerdown={onPointerDown}
-    ondblclick={() => (swapped = !swapped)}
+    ondblclick={onSwap}
+    bind:this={divider}
   ></div>
   <div
     class="pane-toolbar"
     class:swapped={swapped}
-    style:left={orientation === 'horizontal' ? `calc(${firstSize}% - 30px)` : 'auto'}
-    style:top={orientation === 'vertical' ? `calc(${firstSize}% - 15px)` : 'auto'}
+
+    style:left={`${dividerToolBarPosition.x}px`}
+    style:top={`${dividerToolBarPosition.y}px`}
+    bind:this={toolbar}
   >
-    <button onclick={() => (swapped = !swapped)} title="Swap panels">⇄</button>
-    <button onclick={() => { firstSize = 50; swapped = false }} title="Reset">⟲</button>
+    <button onclick={onSwap} title="Swap panels">⇄</button>
+    <button onclick={onReset} title="Reset">⟲</button>
 </div>
 
   <div class="pane" style="flex: {100 - firstSize} 1 0%;" bind:clientHeight={panel2.height} bind:clientWidth={panel2.width}>
@@ -154,6 +190,8 @@
     position: absolute;
     z-index: 100;
     right: 50%;
+    width: fit-content;
+    background-color: var(--bg);
   }
   .pane-toolbar button {
     background: none;
