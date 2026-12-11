@@ -457,7 +457,6 @@
         font-family: ui-sans-serif, system-ui, sans-serif;
         box-shadow: 0 4px 24px rgba(109, 74, 255, 0.06);
         height: -webkit-fill-available;
-        max-width: 300px;
     }
 
     .filter-bar {

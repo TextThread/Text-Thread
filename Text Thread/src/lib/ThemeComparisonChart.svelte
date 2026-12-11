@@ -151,6 +151,7 @@
     border: 1px solid var(--border);
     border-radius: 10px;
     padding: 6px 14px;
+    min-width: 150px;
   }
   
   .item-row {

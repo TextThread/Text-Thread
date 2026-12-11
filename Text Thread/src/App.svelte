@@ -97,8 +97,8 @@
             {#snippet first()}
               <ShadedContourScatterPlot 
                 bind:size={panelSizes[PANELS.SCATTER_PLOT]}
-                onSelectItem={onSelectListItem}
-                selectableItems={listItems}
+                onSelectItem={onSelectItem}
+                selectableItems={listItems.filter((l) => l.checked).length == 0 ? listItems : listItems.filter((l) => l.checked)}
               />
             {/snippet}
             {#snippet second()}
