@@ -26,6 +26,7 @@
   const PALETTE = ['#6d4aff', '#00a6a0', '#e2574c', '#d98e04', '#3b7dd8', '#b04ac7'];
   const MAX_CELLS = 600_000;
   const ZOOM_FACTOR = 1.4;
+  const DENSITY_EPS = 0.25;
 
   let {
     size = $bindable({ width: 720, height: 480 }),
@@ -36,17 +37,26 @@
     /** Base kernel sigma as a fraction of min(width, height). */
     bandwidth = 0.09,
     /** Number of iso-levels per theme. */
-    levels = 7,
+    levels = 5,
+    /** Normalized score above which a document counts as "in" a theme. */
+    threshold = $bindable(0.5),
+    /** World-px radius guaranteed around every above-threshold point. */
+    //captureRadius = 10,
+    //regionLevel = 0.5,
+    /** Kernel mass (in "points' worth") required before a cell is trusted; paper's ε. */
+    minSupport = 0.5,
     /** Adapt kernel size to local item density (AKDE-flavored). */
     adaptive = true,
     /** Opacity of each iso-band; bands blend with mix-blend-mode: multiply. */
-    bandOpacity = 0.32,
+    bandOpacity = 0.7,
     showStrokes = true,
-    /**
-     * Sharpening exponent for the score→attraction weights. 1 = linear
-     * barycenter; 2–3 push high-scoring docs visibly closer to their themes.
-     */
-    attraction = 2.2,
+    /** MDS update schedule (paper §4.1.1): 'M' all at once, 'VF' themes first, 'DF' docs first. */
+    schedule = 'M',
+    mdsIterations = 120,
+    /** Stress weights for the doc–doc, doc–theme and theme–theme blocks of the composite matrix. */
+    wDD = 1,
+    wDV = 1,
+    wVV = 1,
     /** Spread duplicate/close doc positions with a small deterministic offset. */
     jitter = true,
     pointColor = '#2b2740',
@@ -60,10 +70,17 @@
     minCell?: number;
     bandwidth?: number;
     levels?: number;
+    threshold?: number;
+    //captureRadius?: number;
+    regionLevel?: number;
     adaptive?: boolean;
     bandOpacity?: number;
     showStrokes?: boolean;
-    attraction?: number;
+    schedule?: 'M' | 'VF' | 'DF';
+    mdsIterations?: number;
+    wDD?: number;
+    wDV?: number;
+    wVV?: number;
     jitter?: boolean;
     pointColor?: string;
     pointRadius?: number;
@@ -106,7 +123,116 @@
     return denom > 1e-12 ? sab / denom : 0;
   }
 
-  function jacobiEigen(input: number[][]): { values: number[]; vectors: number[][] } {
+    // ---------- Data Context Map helpers (Cheng & Mueller, TVCG 2016) ----------
+
+    function mulberry32(seed: number) {
+    return () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /**
+   * Composite distance matrix CM (paper §3.2–3.3).
+   * Indices 0..m-1 are documents, m..m+n-1 are themes.
+   *   DD: Euclidean distance between score rows
+   *   VV: 1 − Pearson correlation between score columns
+   *   DV = VDᵀ: 1 − score ("significance distance")
+   * Each block is then rescaled so all blocks have equal mean (Eq. 3).
+   */
+  function compositeDistances(S: number[][], m: number, n: number): Float32Array {
+    const N = m + n;
+    const CM = new Float32Array(N * N);
+    let sDD = 0, sDV = 0, sVV = 0;
+
+    for (let i = 0; i < m; i++) {
+      for (let j = i + 1; j < m; j++) {
+        let s = 0;
+        for (let c = 0; c < n; c++) { const d = S[i][c] - S[j][c]; s += d * d; }
+        const d = Math.sqrt(s);
+        CM[i * N + j] = d; CM[j * N + i] = d;
+        sDD += d;
+      }
+    }
+
+    const cols = Array.from({ length: n }, (_, c) => S.map((r) => r[c]));
+    for (let a = 0; a < n; a++) {
+      for (let b = a + 1; b < n; b++) {
+        const d = clamp(1 - pearson(cols[a], cols[b]), 0, 2);
+        CM[(m + a) * N + (m + b)] = d; CM[(m + b) * N + (m + a)] = d;
+        sVV += d;
+      }
+    }
+
+    for (let i = 0; i < m; i++) {
+      for (let c = 0; c < n; c++) {
+        const d = 1 - S[i][c];
+        CM[i * N + (m + c)] = d; CM[(m + c) * N + i] = d;
+        sDV += d;
+      }
+    }
+
+    // block order: [DD, DV/VD, VV]
+    const means = [
+      m > 1 ? sDD / ((m * (m - 1)) / 2) : 0,
+      m && n ? sDV / (m * n) : 0,
+      n > 1 ? sVV / ((n * (n - 1)) / 2) : 0,
+    ];
+    const mMax = Math.max(...means);
+    const W = means.map((mu) => (mu > 1e-9 ? mMax / mu : 1));
+    for (let i = 0; i < N; i++) {
+      for (let j = i + 1; j < N; j++) {
+        const d = CM[i * N + j] * W[(i >= m ? 1 : 0) + (j >= m ? 1 : 0)];
+        CM[i * N + j] = d; CM[j * N + i] = d;
+      }
+    }
+    return CM;
+  }
+
+  /**
+   * Metric MDS by per-point stress majorization (Gauss–Seidel). Only `movable`
+   * points among `active` are updated; all `active` points act as partners.
+   * Huge inputs use random partner sampling, in the spirit of Glimmer's Random Set.
+   */
+  function refine(
+    CM: Float32Array, X: Float64Array, N: number, m: number,
+    active: number[], movable: (i: number) => boolean,
+    blockW: [number, number, number], iters: number, rand: () => number
+  ) {
+    const movers = active.filter(movable);
+    const A = active.length;
+    const sampled = A > 1500;
+    const cnt = sampled ? 300 : A;
+    for (let it = 0; it < iters; it++) {
+      for (const i of movers) {
+        const xi = X[2 * i], yi = X[2 * i + 1];
+        let sx = 0, sy = 0, sw = 0;
+        for (let k = 0; k < cnt; k++) {
+          const j = sampled ? active[(rand() * A) | 0] : active[k];
+          if (j === i) continue;
+          const w = blockW[(i >= m ? 1 : 0) + (j >= m ? 1 : 0)];
+          if (w <= 0) continue;
+          const dx = xi - X[2 * j], dy = yi - X[2 * j + 1];
+          const t = CM[i * N + j] / Math.max(Math.hypot(dx, dy), 1e-6);
+          sx += w * (X[2 * j] + dx * t);
+          sy += w * (X[2 * j + 1] + dy * t);
+          sw += w;
+        }
+        if (sw > 0) { X[2 * i] = sx / sw; X[2 * i + 1] = sy / sw; }
+      }
+    }
+  }
+
+  function hashId(id: unknown): number {
+    if (typeof id === 'number' && Number.isFinite(id)) return Math.abs(id);
+    let h = 2166136261;
+    for (const ch of String(id)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    return h >>> 0;
+  }
+
+  /* function jacobiEigen(input: number[][]): { values: number[]; vectors: number[][] } {
     const n = input.length;
     const A = input.map((r) => [...r]);
     const V: number[][] = Array.from({ length: n }, (_, i) =>
@@ -147,7 +273,7 @@
   }
 
   /** Classical (Torgerson) MDS on a square dissimilarity matrix. */
-  function classicalMDS(D: number[][]): [number, number][] {
+  /*function classicalMDS(D: number[][]): [number, number][] {
     const N = D.length;
     if (N === 0) return [];
     if (N === 1) return [[0, 0]];
@@ -171,7 +297,7 @@
       Math.sqrt(Math.max(l1, 0)) * col[i1],
       Math.sqrt(Math.max(l2, 0)) * col[i2],
     ]);
-  }
+  } */
 
   // ---------- 1. normalized score matrix (per theme, min-max to [0,1]) ----------
 
@@ -198,86 +324,80 @@
     return out;
   });
 
-  // ---------- 2. theme anchors ----------
-  // MDS on theme-theme dissimilarity (1 − correlation), fit to the viewport
-  // with generous padding so labels and contours have room.
+    // ---------- 2. Data Context Map layout (size-independent) ----------
+
+    const layout = $derived.by(() => {
+    const m = selectableItems.length;
+    const n = themes.length;
+    const N = m + n;
+    const X = new Float64Array(2 * N);
+    if (!N) return { X, m, n };
+
+    const CM = compositeDistances(normScores, m, n);
+    const rand = mulberry32(42); // seeded, so the layout is stable between runs
+    for (let i = 0; i < 2 * N; i++) X[i] = rand() - 0.5;
+
+    const all = Array.from({ length: N }, (_, i) => i);
+    const docs = all.slice(0, m);
+    const vars = all.slice(m);
+    const bw: [number, number, number] = [wDD, wDV, wVV];
+
+    if (schedule === 'VF') {
+      refine(CM, X, N, m, vars, () => true, bw, mdsIterations, rand);
+      refine(CM, X, N, m, all, (i) => i < m, bw, mdsIterations, rand);
+    } else if (schedule === 'DF') {
+      refine(CM, X, N, m, docs, () => true, bw, mdsIterations, rand);
+      refine(CM, X, N, m, all, (i) => i >= m, bw, mdsIterations, rand);
+    } else {
+      refine(CM, X, N, m, all, () => true, bw, mdsIterations, rand);
+    }
+    return { X, m, n };
+  });
+
+  // ---------- 3. Fit to viewport (uniform scale keeps distances faithful) ----------
 
   const ANCHOR_PAD = 70;
 
-  const themePix = $derived.by(() => {
-    const nT = themes.length;
-    if (!nT) return [] as [number, number][];
-    if (nT === 1) return [[size.width / 2, size.height / 2] as [number, number]];
-    if (nT === 2) {
-      const cx = size.width / 2, cy = size.height / 2;
-      const rx = (size.width / 2 - ANCHOR_PAD), ry = (size.height / 2 - ANCHOR_PAD);
-      return [
-        [cx - rx, cy - ry * 0] as [number, number],
-        [cx + rx, cy + ry * 0] as [number, number],
-      ];
-    }
-    const D: number[][] = Array.from({ length: nT }, () => Array(nT).fill(0));
-    for (let a = 0; a < nT; a++) {
-      for (let b = a + 1; b < nT; b++) {
-        const colA = normScores.map((r) => r[a]);
-        const colB = normScores.map((r) => r[b]);
-        D[a][b] = D[b][a] = clamp(1 - pearson(colA, colB), 0, 2);
-      }
-    }
-    const raw = classicalMDS(D);
+  const fitted = $derived.by(() => {
+    const { X, m, n } = layout;
+    const N = m + n;
+    const docs: [number, number][] = [];
+    const ths: [number, number][] = [];
+    if (!N) return { docs, ths };
+
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
-    for (const [x, y] of raw) {
-      x0 = Math.min(x0, x); x1 = Math.max(x1, x);
-      y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    for (let i = 0; i < N; i++) {
+      x0 = Math.min(x0, X[2 * i]); x1 = Math.max(x1, X[2 * i]);
+      y0 = Math.min(y0, X[2 * i + 1]); y1 = Math.max(y1, X[2 * i + 1]);
     }
-    let iw = $derived(size.width - 2 * ANCHOR_PAD);
-    let ih = $derived(size.height - 2 * ANCHOR_PAD);
-    let sx = $derived(x1 - x0 < 1e-9 ? 1 : iw / (x1 - x0));
-    let sy = $derived(y1 - y0 < 1e-9 ? 1 : ih / (y1 - y0));
-    let s = $derived(Math.min(sx, sy));
-    return raw.map(([x, y]) => [
-      ANCHOR_PAD + iw / 2 + (x - (x0 + x1) / 2) * s,
-      ANCHOR_PAD + ih / 2 + (y - (y0 + y1) / 2) * s,
-    ]);
+    const iw = size.width - 2 * ANCHOR_PAD;
+    const ih = size.height - 2 * ANCHOR_PAD;
+    const s = Math.min(iw / Math.max(x1 - x0, 1e-9), ih / Math.max(y1 - y0, 1e-9));
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    for (let i = 0; i < N; i++) {
+      const p: [number, number] = [
+        size.width / 2 + (X[2 * i] - cx) * s,
+        size.height / 2 + (X[2 * i + 1] - cy) * s,
+      ];
+      (i < m ? docs : ths).push(p);
+    }
+    return { docs, ths };
   });
 
-  // ---------- 3. Item positions ----------
-  // Barycentric placement: pos = Σ wᵃ · anchorₐ / Σ wᵃ, with wᵃ = normScoreᵃ
-  // raised to `attraction` (sharpening pulls strong scorers toward their
-  // theme). A small deterministic offset spreads coincident docs.
+  const themePix = $derived(fitted.ths);
 
   const docPix = $derived.by(() => {
-    const nD = selectableItems.length;
-    const nT = themes.length;
-    const out: [number, number][] = [];
-    if (!nD || !nT || !themePix.length) return Array.from({ length: nD }, () => [0, 0]);
-    for (let i = 0; i < nD; i++) {
-      let wx = 0, wy = 0, tw = 0;
-      for (let a = 0; a < nT; a++) {
-        const w = Math.pow(normScores[i][a] || 0, attraction);
-        wx += w * themePix[a][0];
-        wy += w * themePix[a][1];
-        tw += w;
-      }
-      if (tw < 1e-9) {
-        // no signal: centroid of anchors
-        const cx = themePix.reduce((s, p) => s + p[0], 0) / nT;
-        const cy = themePix.reduce((s, p) => s + p[1], 0) / nT;
-        out.push([cx, cy]);
-      } else {
-        out.push([wx / tw, wy / tw]);
-      }
-    }
+    const pts = fitted.docs.map(([x, y]) => [x, y] as [number, number]);
     if (jitter) {
       const r = Math.min(size.width, size.height) * 0.006;
-      for (let i = 0; i < nD; i++) {
-        // deterministic pseudo-random angle from doc id
-        const ang = ((selectableItems[i].id * 2654435761) % 9973) / 9973 * Math.PI * 2;
-        const rad = ((selectableItems[i].id * 40503) % 997) / 997 * r;
-        out[i] = [out[i][0] + Math.cos(ang) * rad, out[i][1] + Math.sin(ang) * rad];
+      for (let i = 0; i < pts.length; i++) {
+        const h = hashId(selectableItems[i].id); // helper from earlier
+        const ang = (((h * 2654435761) % 9973) / 9973) * Math.PI * 2;
+        const rad = (((h * 40503) % 997) / 997) * r;
+        pts[i] = [pts[i][0] + Math.cos(ang) * rad, pts[i][1] + Math.sin(ang) * rad];
       }
     }
-    return out;
+    return pts;
   });
 
   // ---------- 4. series / legend ----------
@@ -287,15 +407,55 @@
       key: t.id,
       label: t.themeName,
       color: PALETTE[a % PALETTE.length],
-      values: normScores.map((row) => row[a]),
+      values: normScores.map((row) => row[a]),   // still used for layout-related work
+      raw: selectableItems.map((it) => it.themeScores[t.index] ?? 0),
     }))
   );
 
-  let hidden = $state<string[]>([]);
+  // Slider bounds come from the data, since raw scores may not be 0–1
+  const scoreRange = $derived.by(() => {
+    let lo = Infinity, hi = -Infinity;
+    for (const s of series) {
+      for (const v of s.raw) {
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+      }
+    }
+    return lo <= hi ? { lo, hi } : { lo: 0, hi: 1 };
+  });
+
+/*   let hidden = $state<string[]>([]);
   const visibleSeries = $derived(series.filter((s) => !hidden.includes(s.key)));
   function toggleSeries(key: string) {
     hidden = hidden.includes(key) ? hidden.filter((k) => k !== key) : [...hidden, key];
+  } */
+
+  let hidden = $state<string[]>([]);
+  const visibleSeries = $derived(series.filter((s) => !hidden.includes(s.key)));
+  const isVisible = (key: string) => !hidden.includes(key);
+
+  function toggleSeries(key: string) {
+    hidden = hidden.includes(key) ? hidden.filter((k) => k !== key) : [...hidden, key];
   }
+  function showOnly(key: string) {
+    hidden = series.filter((s) => s.key !== key).map((s) => s.key);
+  }
+  function showAll() {
+    hidden = [];
+  }
+
+  /*
+  let activeKey = $state<string | null>(null);
+
+  // Falls back to the first theme until the user picks one
+  const activeSeries = $derived(
+    series.find((s) => s.key === activeKey) ?? series[0]
+  );
+  const visibleSeries = $derived(activeSeries ? [activeSeries] : []);
+
+function selectSeries(key: string) {
+  activeKey = key;
+}*/
 
   // ---------- 5. pan / zoom ----------
 
@@ -381,7 +541,7 @@
   // Item positions, kernel-interpolated, iso-contoured, and shade-
   // darkened by level (the paper's value-shaded topographic rendering).
 
-  const bandGroups = $derived.by(() => {
+  /* const bandGroups = $derived.by(() => {
     const pts = docPix;
     if (!pts.length || !visibleSeries.length) return [];
 
@@ -448,8 +608,203 @@
         })),
       };
     });
-  });
+  }); */
 
+    // Expensive part: interpolated score field per theme. Independent of threshold.
+  /*const fields = $derived.by(() => {
+    const pts = docPix;
+    if (!pts.length || !visibleSeries.length) return null;
+
+    let c = effCell;
+    const guard = () => {
+      const nxg = Math.ceil(size.width / c), nyg = Math.ceil(size.height / c);
+      if (nxg * nyg > MAX_CELLS) c *= Math.sqrt((nxg * nyg) / MAX_CELLS);
+    }; 
+    guard(); guard();
+
+    const nx = Math.max(2, Math.ceil(size.width / c));
+    const ny = Math.max(2, Math.ceil(size.height / c));
+    const radii = sigmas.map((sg) => 3 * sg);
+    const maxR = Math.max(...radii, 1);
+
+    const items = visibleSeries.map((s) => {
+      const vals = s.values;
+      const mean = vals.reduce((a, b) => a + b, 0) / (vals.length || 1);
+      const field = new Float64Array(nx * ny);
+      for (let gy = 0; gy < ny; gy++) {
+        const py = (gy + 0.5) * c;
+        for (let gx = 0; gx < nx; gx++) {
+          const px = (gx + 0.5) * c;
+          let num = 0, den = 0;
+          for (let i = 0; i < pts.length; i++) {
+            const dx = pts[i][0] - px;
+            if (dx > maxR || dx < -maxR) continue;
+            const dy = pts[i][1] - py;
+            if (dy > maxR || dy < -maxR) continue;
+            const d2 = dx * dx + dy * dy;
+            if (d2 > radii[i] * radii[i]) continue;
+            const w = Math.exp(-d2 / (2 * sigmas[i] * sigmas[i]));
+            num += w * vals[i];
+            den += w;
+          }
+          field[gy * nx + gx] = den > 1e-6 ? num / den : mean;
+        }
+      }
+      return { series: s, field };
+    });
+
+    return { nx, ny, c, items };
+  });*/
+
+  // Cheap part: capture discs + one iso-cut. Reruns on every slider tick.
+  /*const bandGroups = $derived.by(() => {
+    const pts = docPix;
+    if (!pts.length || !visibleSeries.length) return [];
+
+    let c = effCell;
+    const guard = () => {
+      const nxg = Math.ceil(size.width / c), nyg = Math.ceil(size.height / c);
+      if (nxg * nyg > MAX_CELLS) c *= Math.sqrt((nxg * nyg) / MAX_CELLS);
+    };
+    guard(); guard();
+
+    const nx = Math.max(2, Math.ceil(size.width / c));
+    const ny = Math.max(2, Math.ceil(size.height / c));
+    const pg = geoPath();
+
+    return visibleSeries.map((s) => {
+      const num = new Float64Array(nx * ny); // member weight
+      const den = new Float64Array(nx * ny); // total weight
+
+      for (let i = 0; i < pts.length; i++) {
+        const member = s.raw[i] > threshold;
+        const [px, py] = pts[i];
+        const sg = sigmas[i];
+        const R = 3 * sg;
+        const gx0 = Math.max(0, Math.floor((px - R) / c - 0.5));
+        const gx1 = Math.min(nx - 1, Math.ceil((px + R) / c - 0.5));
+        const gy0 = Math.max(0, Math.floor((py - R) / c - 0.5));
+        const gy1 = Math.min(ny - 1, Math.ceil((py + R) / c - 0.5));
+        const inv = 1 / (2 * sg * sg);
+        for (let gy = gy0; gy <= gy1; gy++) {
+          const dy = (gy + 0.5) * c - py;
+          for (let gx = gx0; gx <= gx1; gx++) {
+            const dx = (gx + 0.5) * c - px;
+            const w = Math.exp(-(dx * dx + dy * dy) * inv);
+            const k = gy * nx + gx;
+            den[k] += w;
+            if (member) num[k] += w;
+          }
+        }
+      }
+
+      // Local member fraction; masked where there's too little data to trust (paper Eq. 10)
+      const field = new Float64Array(nx * ny);
+      for (let k = 0; k < field.length; k++) {
+        field[k] = den[k] > DENSITY_EPS ? num[k] / den[k] : 0;
+      }
+
+      const cs = contours().size([nx, ny]).thresholds([regionLevel])(
+        field as unknown as number[]
+      );
+      const d = cs[0] ? pg(cs[0]) ?? '' : '';
+      return { series: s, bands: d ? [{ d, fill: shade(s.color, 0.25) }] : [] };
+    });
+  });*/
+
+  const bandGroups = $derived.by(() => {
+    const pts = docPix;
+    if (!pts.length || !visibleSeries.length) return [];
+
+    let c = effCell;
+    const guard = () => {
+      const nxg = Math.ceil(size.width / c), nyg = Math.ceil(size.height / c);
+      if (nxg * nyg > MAX_CELLS) c *= Math.sqrt((nxg * nyg) / MAX_CELLS);
+    };
+    guard(); guard();
+
+    const nx = Math.max(2, Math.ceil(size.width / c));
+    const ny = Math.max(2, Math.ceil(size.height / c));
+    const pg = geoPath();
+    const lo = scoreRange.lo;
+
+    const base = bandwidth * Math.min(size.width, size.height);
+    const invBase = 1 / (2 * base * base);
+
+    // Support mask (paper Eq. 10): fixed-bandwidth kernel mass, shared by all themes
+    const support = new Float64Array(nx * ny);
+    for (let i = 0; i < pts.length; i++) {
+      const [px, py] = pts[i];
+      const R = 3 * base;
+      const gx0 = Math.max(0, Math.floor((px - R) / c - 0.5));
+      const gx1 = Math.min(nx - 1, Math.ceil((px + R) / c - 0.5));
+      const gy0 = Math.max(0, Math.floor((py - R) / c - 0.5));
+      const gy1 = Math.min(ny - 1, Math.ceil((py + R) / c - 0.5));
+      for (let gy = gy0; gy <= gy1; gy++) {
+        const dy = (gy + 0.5) * c - py;
+        for (let gx = gx0; gx <= gx1; gx++) {
+          const dx = (gx + 0.5) * c - px;
+          support[gy * nx + gx] += Math.exp(-(dx * dx + dy * dy) * invBase);
+        }
+      }
+    }
+
+    return visibleSeries.map((s) => {
+      const num = new Float64Array(nx * ny);
+      const den = new Float64Array(nx * ny);
+
+      // Nadaraya–Watson value field with adaptive kernels (paper Eq. 9)
+      for (let i = 0; i < pts.length; i++) {
+        const [px, py] = pts[i];
+        const sg = sigmas[i];
+        const R = 3 * sg;
+        const inv = 1 / (2 * sg * sg);
+        const gx0 = Math.max(0, Math.floor((px - R) / c - 0.5));
+        const gx1 = Math.min(nx - 1, Math.ceil((px + R) / c - 0.5));
+        const gy0 = Math.max(0, Math.floor((py - R) / c - 0.5));
+        const gy1 = Math.min(ny - 1, Math.ceil((py + R) / c - 0.5));
+        for (let gy = gy0; gy <= gy1; gy++) {
+          const dy = (gy + 0.5) * c - py;
+          for (let gx = gx0; gx <= gx1; gx++) {
+            const dx = (gx + 0.5) * c - px;
+            const w = Math.exp(-(dx * dx + dy * dy) * inv);
+            const k = gy * nx + gx;
+            num[k] += w * s.raw[i];
+            den[k] += w;
+          }
+        }
+      }
+
+      // Fade toward the minimum score where support is thin
+      const field = new Float64Array(nx * ny);
+      for (let k = 0; k < field.length; k++) {
+        const v = den[k] > 1e-9 ? num[k] / den[k] : lo;
+        const m = Math.min(1, support[k] / minSupport);
+        field[k] = lo + (v - lo) * m;
+      }
+
+      // Peak of this theme's field; the ramp runs from `threshold` up to here
+      let hi = -Infinity;
+      for (let k = 0; k < field.length; k++) if (field[k] > hi) hi = field[k];
+      if (!(hi > threshold)) return { series: s, bands: [] };
+
+      const L = Math.max(1, levels);
+      const th = Array.from({ length: L }, (_, k) => threshold + ((hi - threshold) * k) / L);
+
+      // Per-band alpha so that L stacked bands reach exactly `bandOpacity`
+      const alpha = 1 - Math.pow(1 - bandOpacity, 1 / L);
+
+      const cs = contours().size([nx, ny]).thresholds(th)(field as unknown as number[]);
+      return {
+        series: s,
+        bands: cs.map((ct: any, k: number) => ({
+          d: pg(ct) ?? '',
+          alpha,
+          fill: shade(s.color, 0.4 * (k / L)),
+        })),
+      };
+    });
+  });
   // ---------- 8. hover / selection (world coords via inverse transform) ----------
 
   let hoverIdx: number | null = $state(null);
@@ -497,6 +852,7 @@
       downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 5;
     downAt = null;
     if (isClick && hoverIdx !== null && onSelectItem) onSelectItem(selectableItems[hoverIdx]);
+    else if (hoverTheme !== null) toggleSeries(themes[hoverTheme].id);
   }
 
   const fmtDate = (d: Date) =>
@@ -527,9 +883,9 @@
               <path
                 d={b.d}
                 fill={b.fill}
-                fill-opacity={bandOpacity}
-                stroke={showStrokes ? b.fill : 'none'}
-                stroke-opacity={showStrokes ? 0.45 : 0}
+                fill-opacity={b.alpha}
+                stroke={showStrokes && i === 0 ? b.fill : 'none'}
+                stroke-opacity="0.6"
                 stroke-width="1"
                 vector-effect="non-scaling-stroke"
               />
@@ -551,6 +907,29 @@
             <title>{item.name}</title>
           </circle>
         {/each}
+
+        <!-- THEME NODES (add this) -->
+        {#each themes as t, a}
+          {#if themePix[a]}
+          <g transform="translate({themePix[a][0]},{themePix[a][1]})" opacity={isVisible(t.id) ? 1 : 0.3}>
+              <circle
+                r={5 / view.k}
+                fill={series[a]?.color}
+                stroke="#fff"
+                stroke-width={1.5 / view.k}
+                style="pointer-events: none"
+              />
+              <text
+                x={8 / view.k}
+                y={3 / view.k}
+                font-size={11 / view.k}
+                fill="#1f1b33"
+                style="pointer-events: none"
+              >{t.themeName}</text>
+            </g>
+          {/if}
+        {/each}
+
       </g>
     </svg>
 
@@ -560,20 +939,41 @@
       <button class="hud-btn" onclick={resetView} title="Reset view">⤢</button>
       <span class="zoom-indicator">{view.k.toFixed(1)}×</span>
     </div>
+
+    <div class="bottom-controls">
+      <label class="threshold">
+        <span>Threshold</span>
+        <input
+          type="range"
+          min={scoreRange.lo}
+          max={scoreRange.hi}
+          step={(scoreRange.hi - scoreRange.lo) / 100 || 0.01}
+          bind:value={threshold}
+        />
+        <span class="threshold-value">{threshold.toFixed(2)}</span>
+      </label>
+
+      <div class="legend">
+        <button class="chip" onclick={showAll}>All</button>
+        {#each series as s (s.key)}
+          <button
+            class="chip"
+            class:off={!isVisible(s.key)}
+            onclick={() => toggleSeries(s.key)}
+            ondblclick={() => showOnly(s.key)}
+            title="Click to toggle, double-click to show only this theme"
+            style="--c:{s.color}"
+          >
+            <span class="swatch"></span>{s.label}
+          </button>
+        {/each}
+      </div>
+
+    </div>
+
   </div>
 
-  <div class="legend">
-    {#each series as s (s.key)}
-      <button
-        class="chip"
-        class:off={hidden.includes(s.key)}
-        onclick={() => toggleSeries(s.key)}
-        style="--c:{s.color}"
-      >
-        <span class="swatch"></span>{s.label}
-      </button>
-    {/each}
-  </div>
+  
 
   {#if hoverIdx !== null && selectableItems[hoverIdx] && mouse}
     {@const item = selectableItems[hoverIdx]}
@@ -669,15 +1069,53 @@
     color: #6d4aff;
   }
 
-  .legend {
-    /* display: flex; */
-    display: none;
-    flex-wrap: wrap;
+    .bottom-controls {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    display: flex;
+    flex-direction: column;
     gap: 6px;
-    margin-top: 8px;
+    pointer-events: none; /* empty space stays pannable */
   }
 
+  .threshold {
+    pointer-events: auto;
+    align-self: flex-start;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: #4a4560;
+    background: rgba(255, 255, 255, 0.9);
+    border: 1px solid #ecebf5;
+    border-radius: 999px;
+    padding: 4px 12px;
+  }
+
+  .threshold input[type='range'] {
+    width: 140px;
+    accent-color: #6d4aff;
+    cursor: pointer;
+  }
+
+  .threshold-value {
+    min-width: 2.2em;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    /* remove position/left/bottom/right from the previous version */
+  }
+
+
   .chip {
+    pointer-events: auto;
     --c: #999;
     display: inline-flex;
     align-items: center;
