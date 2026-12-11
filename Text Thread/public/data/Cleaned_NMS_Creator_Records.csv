@@ -1,0 +1,63 @@
+,id,name,doc_ids
+0,0,Women's AIDS Network. San Francisco,"['ucsf_mss95-04_001_051', 'ucsf_mss95-04_001_077', 'ucsf_mss95-04_001_052', 'ucsf_mss95-04_001_056', 'ucsf_mss95-04_001_060', 'ucsf_mss95-04_001_003', 'ucsf_mss95-04_001_064', 'ucsf_mss95-04_001_002', 'ucsf_mss95-04_001_091', 'ucsf_mss95-04_001_070', 'ucsf_mss95-04_001_090', 'ucsf_mss95-04_001_065', 'ucsf_mss95-04_001_080', 'ucsf_mss95-04_001_092', 'ucsf_mss95-04_001_013', 'ucsf_mss95-04_001_057', 'ucsf_mss95-04_001_075', 'ucsf_mss95-04_001_067', 'ucsf_mss95-04_001_048', 'ucsf_mss95-04_001_066', 'ucsf_mss95-04_001_087', 'ucsf_mss95-04_001_089', 'ucsf_mss95-04_001_063', 'ucsf_mss95-04_001_062', 'ucsf_mss95-04_001_005', 'ucsf_mss95-04_001_049', 'ucsf_mss95-04_001_037']"
+1,1,Mobilization Against AIDS,"['mss95-03_003_023', 'mss95-03_001_037', 'mss95-03_003_024', 'mss95-03_003_015', 'mss95-03_001_036', 'mss95-03_003_019', 'mss95-03_002_065', 'mss95-03_001_035', 'mss95-03_002_070', 'mss95-03_002_025', 'mss95-03_002_021', 'mss95-03_003_034', 'mss95-03_002_010', 'mss95-03_002_008', 'mss95-03_002_014', 'mss95-03_001_020', 'mss95-03_002_022', 'mss95-03_003_005', 'mss95-03_002_023', 'mss95-03_002_046', 'mss95-03_001_027', 'mss95-03_002_045', 'mss95-03_002_015', 'mss95-03_001_013', 'mss95-03_002_066', 'mss95-03_003_003']"
+2,2,Bay Area HIV Support and Education Services,"['ucsf_mss93-18_001_007', 'ucsf_mss93-18_001_052', 'ucsf_mss93-18_001_031', 'ucsf_mss93-18_001_053', 'ucsf_mss93-18_001_061', 'ucsf_mss93-18_002_016', 'ucsf_mss93-18_002_018', 'ucsf_mss93-18_002_001', 'ucsf_mss93-18_002_009', 'ucsf_mss93-18_002_005', 'ucsf_mss93-18_001_003', 'ucsf_mss93-18_001_005', 'ucsf_mss93-18_001_058', 'ucsf_mss93-18_002_017', 'ucsf_mss93-18_001_045', 'ucsf_mss93-18_002_020', 'ucsf_mss93-18_001_050', 'ucsf_mss93-18_001_028', 'ucsf_mss93-18_001_060', 'ucsf_mss93-18_001_046', 'ucsf_mss93-18_001_006', 'ucsf_mss93-18_001_004']"
+3,3,"Francis, Donald P.","['mss201501_18_20_curran', 'mss201501_12_40_coyecombined', 'mss201501_21_20_telegramcombined', 'mss201501_15_5_leecombined', 'mss201501_18_18_dowdlecombined', 'mss201501_14_11_koplancombined', 'mss201501_11_61_kizercombined', 'mss201501_13_16_dowdlecombined', 'mss201501_13_11_safesexcombined', 'mss201501_15_12_sullivancombined', 'mss201501_19_10_schramcombined']"
+4,4,AIDS Health Project,"['ar200714_8_3_cartoon', 'ar200714_8_2_thirdworld', 'ar200714_8_2_look', 'ar200714_8_3_testing', 'ar200714_8_3_asapcombined', 'ar200714_8_3_youthcombined', 'ar200714_1_2_releasecombined', 'ar200714_8_3_tenyearscombined', 'ar200714_1_2_supportgroupscombined', 'ar200714_8_3_worriedcombined']"
+5,5,"Conant, Marcus A.","['mss9839_1_2_july81', 'mss9839_1_2_clinic', 'mss9839_1_6_everett', 'mss201501_13_18_conant', 'mss201501_19_13_conantcombined', 'mss201501_12_39_conantcombined']"
+6,6,Healing Alternatives Foundation,"['ucsf_mss94-55_001_017', 'ucsf_mss94-55_001_008', 'ucsf_mss94-55_001_021', 'ucsf_mss94-55_001_019', 'ucsf_mss94-55_001_010', 'ucsf_mss94-55_001_003']"
+7,7,San Francisco (Calif.). Bureau of Communicable Disease Control.,"['sfh31_001_013', 'sfh31_001_012', 'sfh31_001_022', 'sfh31_001_003', 'sfh31_001_009', 'sfh31_001_023']"
+8,8,"Cameron, Barbara M., 1954-2002","['glc63_001_007', 'glc63_001_061', 'glc63_001_034', 'glc63_002_003']"
+9,9,San Francisco AIDS Foundation,"['mss200031_1_17_straighttalk2_combined', 'ar200714_8_5_alcoholdrugscombined', 'mss200031_1_17_straighttalk1_combined', 'ar200714_8_5_womencombined']"
+10,10,"University of California, San Francisco. Center for AIDS Prevention Studies","['ar200515_box1_6_capsinfocombined', 'ar200515_box1_6_2capsnewscombined', 'ar200515_box1_6_capsnewscombined', 'ar200515_box1_6_1capsnewscombined']"
+11,11,"Shilts, Randy","['mss200904_1_4_shiltsthankyou83', 'mss9839_1_3_shilts', 'mss200904_1_4_shiltsthankyou86']"
+12,12,"Garrett, Laurie","['ucsf_mss2013-03_059_035', 'ucsf_mss2013-03_040_014']"
+13,13,University of California San Francisco,"['mss2013-03_garrett_laurie_papers_1987_003_26', 'mss2013-03_garrett_laurie_papers_ucsfsurvey']"
+14,14,ACT UP,['mss2013-03_garrett_laurie_papers_nomorewords']
+15,15,ACT UP Golden Gate,['glc76_009_013']
+16,16,AIDS Information Centre,['mss2013-03_garrett_laurie_papers_AIDSinformativecentre']
+17,17,ATN Publications,['mss9428_7_15_brochure2combined']
+18,18,Bay Area Reporter,['SFH71_001_00f2']
+19,19,"Berne, Eric",['mss94-28_26_15_005']
+20,20,"Bolan, Robert K.",['mss9839_1_5_baphr']
+21,21,"Bryson, Vincent M.",['ar200515_1_4_bryson']
+22,22,"Bush, Dennis",['mss9428_7_15_brochure1combined']
+23,23,"Chang, Sophia",['mss94-28_26_15_007']
+24,24,City and County of San Francisco,['mss2013-03_garrett_laurie_papers_certificateohhonor']
+25,25,"Curran, James W.",['mss200904_1_12_curran']
+26,26,Cynthia Gomez,['ucsf_ar2005-15_001_020']
+27,27,"Darrow, William W.",['mss200904_1_12_darrow']
+28,28,"Deaf AIDS Center (San Francisco, Calif.)",['SFH71_002_00v3']
+29,29,Eastern Washington University,['mss2013-03_garrett_laurie_papers_awardwinningauthor']
+30,30,Gay Men's Health Crisis,['mss2013-03_garrett_laurie_papers_libertady']
+31,31,"Guinan, Mary E.",['ar200515_1_4_guinan']
+32,32,Harvey Milk Lesbian and Gay Democratic Club,['MSS200031_1_15_canwetalkcombined']
+33,33,Houston Department of Health and Human Services,['mss2013-03_garrett_laurie_papers_certofapprec']
+34,34,Indian Health Organization,['mss2013-03_garrett_laurie_papers_knowyouralphabet']
+35,35,Infection Control Committee SFGH,['mss200904_1_15_sfghcombined']
+36,36,"Kaposi's Sarcoma Research and Education Foundation, Inc.",['mss200031_1_15_kscombined']
+37,37,"Lear, Walter J.",['ar200515_1_8_learcombined']
+38,38,"Lee, Nancy Y.",['mss94-28_26_15_003']
+39,39,"Livingstone, Bill",['mss94-28_26_15_001']
+40,40,Ministry of Information Jordan,['mss2013-03_garrett_laurie_papers_jordanministry']
+41,41,National Community of Women Living With HIV/AIDS in Uganda (NACWOLA),['mss2013-03_garrett_laurie_papers_nacwola']
+42,42,"Pelosi, Nancy, 1940-",['ar200714_7_10_pelosi']
+43,43,"Perlman, David",['mss200904_1_12_perlman']
+44,44,Prudence,['mss2013-03_garrett_laurie_papers_usecamisiniia']
+45,45,Queens Medical Center,['mss2013-03_garrett_laurie_papers_diagnosticlab']
+46,46,Republique Democratique du Congo Ministero De L'information et de La Culture,['mss2013-03_garrett_laurie_papers_congominstre']
+47,47,San Francisco Chronicle,['mss200031_os_plague']
+48,48,San Francisco Department of Public Health Bureau Communicable Disease Control,['MSS200031_1_15_AIDSgaymencombined']
+49,49,"Schram, Neil R.",['mss201501_10_1_schramcombined']
+50,50,"Shanti Project (San Francisco, Calif.)",['mss98-48_001_001']
+51,51,"Silverman, Mervyn F.",['mss200904_1_12_silverman']
+52,52,"Smith, Tom M.",['ar200714_8_7_alcoholcombined']
+53,53,Society for Family Health,['mss2013-03_garrett_laurie_papers_thetaleofexcitablejohnny']
+54,54,Suomen Punainen Risti,['mss2013-03_garrett_laurie_papers_estonia']
+55,55,U.S. Department of Health and Human Services,['mss200904_1_14_factscombined']
+56,56,University of Buffalo,['mss2013-03_garrett_laurie_papers_19thannualdistspeakers']
+57,57,University of California,['mss2013-03_garrett_laurie_papers_1985_001_17']
+58,58,University of Southern California,['mss2013-03_garrett_laurie_papers_betrayaloftrust']
+59,59,"Valdez, Avelardo",['ar200515_1_4_valdezcombined']
+60,60,"Walsh, John J.",['mss200904_1_12_walsh']
+61,61,Zimbabwe Department of Information,['mss2013-03_garrett_laurie_papers_temppresscardzimbabwe']
