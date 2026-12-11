@@ -4,6 +4,7 @@ import data from './state-data.svelte';
 import type { Creator, Document, Snippet, Theme } from './types';
 
 interface CSVSnippet {
+  id: number;
   snippet_id: string;
   doc_id: string;
   doc_position: number;
@@ -13,6 +14,7 @@ interface CSVSnippet {
 
 interface CSVDocument
 {
+  id: number
   doc_id: string;
   title: string;
   creator: string;
@@ -37,6 +39,7 @@ const parseCsv = async <CSVType, T>(csvLink: string, mapper: (x: CSVType) => T) 
 
 const snippetParser:(x: CSVSnippet) => Snippet = (csvSnippet: CSVSnippet) => {
   return {
+    id: csvSnippet.id,
     snippetId: csvSnippet.snippet_id,
     documentId: csvSnippet.doc_id,
     documentPosition: csvSnippet.doc_position,
@@ -49,12 +52,13 @@ const documentParser: (x: CSVDocument) => [Creator, Document] = (csvDocument: CS
   const creator: Creator = {
     id: 0,
     name: csvDocument.creator,
-    documentIds: [csvDocument.doc_id],
+    documentIds: [csvDocument.id],
     themeScores: []
   };
   
   const document: Document = {
-    id: csvDocument.doc_id,
+    id: csvDocument.id,
+    documentId: csvDocument.doc_id,
     name: csvDocument.title,
     creatorId: creator.id,
     text: csvDocument.text,

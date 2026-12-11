@@ -1,4 +1,4 @@
-,doc_id,title,creator,text,theme_scores
+id,doc_id,title,creator,text,theme_scores
 321,mss2013-03_garrett_laurie_papers_betrayaloftrust,USC lecture,University of Southern California,BETRAY I  OFTRUS  pgNbr=1  pgNbr=2,"[0.5, 0.5, 0.5, 0.25, 1.0]"
 341,ucsf_mss2013-03_059_035,Harold Varmus,"Garrett, Laurie",pgNbr=1 ONA pgNbr=2   pgNbr=3   pgNbr=4   pgNbr=5   pgNbr=6,"[1.0, 0.75, 0.0, 0.5, 0.25]"
 250,mss200031_os_plague,"Cover of San Francisco Chronicle AIDS special issue titled ""1984 The Year of the Plague""",San Francisco Chronicle,I    AIDS    SELECTED COVERAGE FROM THE    San Srantisco (Djronicle,"[0.25, 1.0, 1.0, 0.0, 1.0]"

@@ -2,14 +2,14 @@
     import { scaleLinear } from "d3-scale";
     import { line } from "d3-shape";
     import type { Theme, Snippet, Size, SelectableBase, Scored } from '../types'
-    import { documents, themes, snippets } from "../state-data.svelte";
+    import { documents, themes, snippets, mode } from "../state-data.svelte";
     import InfoPanel from './InfoPanel.svelte'
 
     interface PointMark {
       x: number;
       y: number;
       score: number; // NaN when the theme has no score for this snippet
-      snippet: Snippet;
+      snippet: Snippet & Document;
     }
   
     interface Row {
@@ -27,7 +27,7 @@
   
     let {
       selectedItem,
-      size = $bindable({ height: 500, width: 600 })
+      size = $bindable({ height: 500, width: 300 })
     }: Props = $props();
   
     // ---- geometry ----------------------------------------------------------
@@ -36,17 +36,17 @@
     const ROW_H = 35; // height of one small multiple
     const PAD_Y = 10; // vertical padding inside a row
     const DOT_R = 4;
-  
+    
     // ---- state -------------------------------------------------------------
     let containerEl: HTMLElement | undefined = $state();
     let hover = $state<{
       theme: Theme;
-      snippet: Snippet;
+      snippet: Snippet & Document;
       score: number;
       cx: number;
       cy: number;
     } | undefined>(undefined);
-  
+    
     // ---- derived data ------------------------------------------------------
     let orderedThemes = $derived([...themes].sort((a, b) => a.index - b.index));
     let orderedScoredPoint = $derived.by<Scored[]>(() => {
@@ -56,11 +56,11 @@
             // This is a Creator
             return documents
                 .filter((d) => selectedItem.documentIds.includes(d.id))
-                .toSorted((a, b) => a.date.valueOf() - b.date.valueOf())
+                .toSorted((a, b) => a.id - b.id)
         }
 
         return snippets
-              .filter((s) => s.documentId === selectedItem.id)
+              .filter((s) => s.documentId === selectedItem.documentId)
               .toSorted((a, b) => a.documentPosition - b.documentPosition)
     });
     const chartW = $derived(Math.max(size.width - LABEL_W - RIGHT_PAD, 10));
@@ -68,7 +68,7 @@
     $effect(() => {
         size.height = totalH;
     });
-
+    
     // shared x-axis: one slot per snippet, first → last
     const xScale = $derived(
       scaleLinear<number, number>()
@@ -108,7 +108,7 @@
         return { theme, t, pts, path, scoredCount: scored.length };
       }),
     );
-  
+    $inspect(rows);
     // keep the svg width in sync with the container
     $effect(() => {
       if (!containerEl) return;
@@ -175,20 +175,20 @@
           {/if}
   
           <!-- dots: solid for real scores, hollow ghost for missing ones -->
-          {#each row.pts as pt (pt.snippet.snippetId)}
+          {#each row.pts as pt (pt.snippet.id)}
               <circle
               cx={pt.x}
               cy={pt.y}
               r={hover &&
                   hover.theme.id === row.theme.id &&
-                  hover.snippet.snippetId === pt.snippet.snippetId
+                  hover.snippet.id === pt.snippet.id
                   ? DOT_R + 3
                   : DOT_R}
               class="dot"
               class:dot-ghost={Number.isNaN(pt.score)}
               class:dot-active={hover &&
                   hover.theme.id === row.theme.id &&
-                  hover.snippet.snippetId === pt.snippet.snippetId}
+                  hover.snippet.id === pt.snippet.id}
               onmouseenter={() => setHover(row, pt)}
               onmouseleave={() => (hover = undefined)}
               role="graphics-symbol"
@@ -213,8 +213,8 @@
     <InfoPanel
       item={hover?.snippet}
       emptyTitle={'Hover a point…'}
-      emptyHint={'Hovering a point on the line chart and see the theme scores for that snippet.'}
-      headerText={'Snippet Rating'}
+      emptyHint={'Hovering a point on the line chart and see the theme scores.'}
+      headerText={`${mode.selectableMode == 'creator' ? 'Document' : 'Snippet'} Rating`}
     />
   </div>
 </div>

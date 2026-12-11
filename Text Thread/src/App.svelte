@@ -1,6 +1,6 @@
 <script lang="ts">
   import './lloom-data-parser'
-  import type { Size, ListItem } from './types'
+  import type { Document, Size, ListItem, SelectableBase } from './types'
   import Spacer from './lib/Spacer.svelte'
   import SplitView from './lib/SplitView.svelte'
   import PDFViewer from './lib/PDFViewer.svelte'
@@ -20,6 +20,7 @@
   }
 
   const margin = 40;
+  let pdfLink = $state('');
   let panelSizes = $state<Record<string, Size>>(Object.values(PANELS).map((x: string) => {
     const o: Record<string, Size> = {};
     o[x] = { width: 0, height: 0 };
@@ -42,36 +43,37 @@
       set checked(value: boolean) { selectedCreators[c.id] = value },
     }));
     
-    return mode.selectableMode == 'creator' ? [documentList, creatorList] : [creatorList, documentList]
+    return mode.selectableMode == 'creator' ? [creatorList, documentList] : [documentList, creatorList];
   });
   let selectedItem = $derived.by(() => {
     return listItems.find((l) => mode.selectableMode == 'creator' ? l.id == selectedCreatorId : l.id == selectedDocumentId);
   });
 
-  $inspect(selectedItem);
+  $inspect(pdfLink);
 
   const onSelectListItem = (item: ListItem) => {
     item.checked = !item.checked;
   }
 
   const onSelectItem = (item: SelectableBase) => {
-    console.log(item);
     if (mode.selectableMode == 'creator') {
-      if (selectedCreatorId == item.id) {
+      if (selectedCreatorId == item?.id) {
         selectedCreatorId = undefined;
         return;
       }
 
-      selectedCreatorId = item.id;
+      selectedCreatorId = item?.id;
       return;
     }
 
-    if (selectedDocumentId == item.id) {
+    if (selectedDocumentId == item?.id) {
       selectedDocumentId = undefined;
+      pdfLink = '';
       return;
     }
     
-    selectedDocumentId = item.id;
+    pdfLink = `documents/${(item as Document).documentId}.pdf`;
+    selectedDocumentId = item?.id;
   }
 </script>
 
@@ -102,6 +104,7 @@
             {#snippet second()}
               <ThemeComparisonChart
                 checkedGroups={listItems.filter((l) => l.checked)}
+                size={panelSizes[PANELS.PARALLEL_COORDINATED]}
                 {onSelectItem}
                 {selectedItem}
               />
@@ -118,7 +121,7 @@
                 />
               {/snippet}
               {#snippet second()}
-                <PDFViewer url="./documents/InfoVis Project Proposal.pdf" />
+                <PDFViewer url={pdfLink} />
               {/snippet}
             </SplitView>
             {/if}

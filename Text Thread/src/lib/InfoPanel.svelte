@@ -35,7 +35,6 @@
 <style>
   .detail {
     position: sticky;
-    top: 20px;
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: 10px;

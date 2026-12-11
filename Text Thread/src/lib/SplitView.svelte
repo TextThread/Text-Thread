@@ -24,7 +24,7 @@
     showSecond = true,
     percentSplit = 50,
   }: Props = $props();
-  $inspect(second);
+
   class Panel {
     #first: boolean;
 
