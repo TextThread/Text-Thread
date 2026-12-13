@@ -66,6 +66,7 @@
     onSelectItem,
     onHoverItem,
     highlightedItem,
+    selectedItem,
   }: {
     size?: Size;
     cell?: number;
@@ -91,6 +92,7 @@
     onSelectItem: (d: ListItem) => void;
     onHoverItem?: (d: ListItem | undefined) => void;
     highlightedItem?: ListItem;
+    selectedItem?: ListItem;
   } = $props();
 
   // ---------- math helpers ----------
@@ -869,6 +871,14 @@ function selectSeries(key: string) {
   const fmtDate = (d: Date) =>
     d instanceof Date && !isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : '';
   const fmtScore = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2));
+
+  // Only dim when the selected item actually has a point on the plot.
+  // Otherwise (e.g. it was filtered out) everything would dim for no reason.
+  const selectedId = $derived(
+    selectedItem && selectableItems.some((s) => s.id === selectedItem.id)
+      ? selectedItem.id
+      : undefined
+  );
 </script>
 
 <div class="topo-wrap" style:width={`${size.width}px`} style:height={`${size.height}px`} >
@@ -911,10 +921,12 @@ function selectSeries(key: string) {
           <circle
             cx={docPix[i]?.[0]}
             cy={docPix[i]?.[1]}
-            r={hoverIdx === i ? pointRadius + 2 / view.k : pointRadius / view.k}
-            stroke={hoverIdx === i ? pointColor: ''}
+            r={hoverIdx === i || item.id === selectedId ? pointRadius + 2 / view.k : pointRadius / view.k}
+            stroke={hoverIdx === i || item.id === selectedId ? pointColor: ''}
             stroke-width={2.5 / view.k}
-            fill={hoverIdx === i ? "white" : pointColor}
+            fill={hoverIdx === i || item.id === selectedId ? "white" : pointColor}
+            opacity={selectedId !== undefined && item.id !== selectedId ? 0.2 : 1}
+            style="transition: opacity 0.12s"
             onclick={() => onSelectItem(item)}
           >
             <title>{item.name}</title>

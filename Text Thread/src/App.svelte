@@ -104,6 +104,7 @@
                 onHoverItem={(item) => { console.log('2 app:', item?.id); hoveredItem = item; }}
                 selectableItems={listItems.filter((l) => l.checked).length == 0 ? listItems : listItems.filter((l) => l.checked)}
                 highlightedItem={hoveredBarItem}
+                {selectedItem}
                             
               />
             {/snippet}
