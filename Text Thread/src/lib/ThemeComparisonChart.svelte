@@ -17,7 +17,20 @@
     onBrushSelect?: (items: SelectableBase[]) => void;
   }
   
-  let { checkedGroups = [], onSelectItem, selectedItem, hoveredItem, onHoverBar, lassoItems = [], onBrushSelect }: Props = $props();
+  let { checkedGroups: unsortedGroups = [], onSelectItem, selectedItem, hoveredItem, onHoverBar, lassoItems = [], onBrushSelect }: Props = $props();
+    // Index of the theme to sort by; null = keep the order the list gave us.
+  let sortTheme: number | null = $state(null);
+
+  // Declared under the old name so every existing use below picks up the sorted order.
+  const checkedGroups = $derived.by(() => {
+    const ti = sortTheme;
+    if (ti === null) return unsortedGroups;
+    return [...unsortedGroups].sort(
+      (a, b) => (b.themeScores?.[ti] ?? 0) - (a.themeScores?.[ti] ?? 0) // descending
+    );
+  });
+
+  
   let maxScore = 1;
 
   const PLOT_HEIGHT = 50;
@@ -218,7 +231,12 @@ const hasBar = (item?: SelectableBase) =>
   <div class="charts">
     {#each themes as theme, ti}
       <div class="chart-row">
-        <div class="chart-title" title={theme.themeName}>{theme.themeName}</div>
+        <button
+          class="chart-title sort-label"
+          class:active={sortTheme === ti}
+          title="Sort by {theme.themeName} (click again to reset)"
+          onclick={() => (sortTheme = sortTheme === ti ? null : ti)}
+        >{theme.themeName}</button>
           <!-- svelte-ignore a11y_no_static_element_interactions -->
                   <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div class="chart-cell" onpointerdown={(e) => dragBrush(e, 'new')}>
@@ -244,30 +262,54 @@ const hasBar = (item?: SelectableBase) =>
         </div>
       </div>
     {/each}
-    <div class="item-row">
+<!--     <div class="item-row">
       {#each checkedGroups as item}
         <div class="item-label">
           <span title={item.name}>{item.name}</span>
         </div>
       {/each}
-    </div>
+    </div> -->
   </div>
 </div>
 
 <style>
   .wrap {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 5px;
-    align-items: start;
+    flex: 1 1 0;          /* fill the pane body, which is a flex column */
+    min-height: 0;        /* allow shrinking; without this it overflows the pane */
+    display: flex;
+    flex-direction: column;
   }
 
   .charts {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
     background: var(--bg);
     border: 1px solid var(--border);
     border-radius: 10px;
     padding: 6px 14px;
     min-width: 150px;
+  }
+
+  .chart-row {
+    flex: 1 1 0;          /* every theme row gets an equal share of the height */
+    min-height: 0;
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: 110px 1fr;
+    grid-template-rows: minmax(0, 1fr);
+    gap: 14px;
+    align-items: center;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .chart-svg {
+    width: 100%;
+    height: 100%;         /* fills the row instead of a fixed 56px */
+    display: block;
   }
   
   .item-row {
@@ -275,32 +317,24 @@ const hasBar = (item?: SelectableBase) =>
     padding-left: 110px;
   }
 
-  .item-label {
-    flex: 1 1 0;       /* equal-width slots, matching the bars above */
+ /*  .item-label {
+    flex: 1 1 0;       
     min-width: 0;
     display: flex;
-    justify-content: center; /* center the rotated text under its bar */
+    justify-content: center; 
   }
 
   .item-label span {
-    writing-mode: vertical-rl;  /* rotates the text 90° */
-    max-height: 120px;          /* long names get an ellipsis */
+    writing-mode: vertical-rl;  
+    max-height: 120px;          
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: 13px;
     font-weight: 600;
     line-height: 1.2;
-  }
+  } */
   
-  .chart-row {
-    display: grid;
-    grid-template-columns: 110px 1fr;
-    gap: 14px;
-    align-items: center;
-    padding: 10px 0 0 0;
-    border-bottom: 1px solid var(--border);
-  }
 
   .chart-row:last-child {
     border-bottom: none;
@@ -314,10 +348,24 @@ const hasBar = (item?: SelectableBase) =>
     text-overflow: ellipsis;
   }
 
-  .chart-svg {
-    width: 100%;
-    height: 56px;
-    display: block;
+  .sort-label {
+    background: none;
+    border: none;
+    padding: 0;
+    text-align: left;
+    font-family: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+
+  .sort-label:hover {
+    text-decoration: underline;
+  }
+
+  .sort-label.active::after {
+    content: ' ▼';
+    font-size: 10px;
+    color: var(--accent);
   }
 
   .chart-svg :global(.col) {
@@ -328,6 +376,8 @@ const hasBar = (item?: SelectableBase) =>
   .chart-cell {
     position: relative;
     min-width: 0;
+    height: 100%;
+    min-height: 0;
     touch-action: none;
     user-select: none;
   }
