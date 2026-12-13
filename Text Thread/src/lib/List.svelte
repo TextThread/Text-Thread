@@ -1,6 +1,6 @@
 <script lang="ts">
     import type { Theme, ListItem } from "../types";
-    import { themes, mode } from '../state-data.svelte'
+    import { themes, mode, documents } from '../state-data.svelte'
     import { themeColor } from './theme-colors';
     import { sortState, clearSort, sortItems } from './sort-state.svelte';
 
@@ -12,10 +12,13 @@
 
     interface FilterState<T> {
         id: number;
+        type: "theme" | "keyword";
         field: T;
         selectedOption: string | undefined;
         threshold: number | undefined; // one of 0, 0.25, 0.5, 0.75, 1
         direction: "above" | "below" | undefined;
+        keyword: string;  // what's typed in the box
+        applied: string;  // debounced copy that the filter actually uses
     }
 
     const THRESHOLDS = [0, 0.25, 0.5, 0.75, 1];
@@ -38,12 +41,25 @@
     let currentFilterId = $state(0);
     let nextFilterId = $derived(currentFilterId+1);
     
-    function addFilter() {
-        const field = themes[0];
-        if (!field) return;
-
-        filters.push({ id: nextFilterId, field: [field], selectedOption: String(field.index), threshold: undefined, direction: undefined });
+    function addFilter(type: "theme" | "keyword" = "theme") {
+        const base = { id: nextFilterId, threshold: undefined, direction: undefined, keyword: "", applied: "" };
+        if (type === "keyword") {
+            filters.push({ ...base, type, field: [], selectedOption: undefined });
+        } else {
+            const field = themes[0];
+            if (!field) return;
+            filters.push({ ...base, type, field: [field], selectedOption: String(field.index) });
+        }
         currentFilterId++;
+    }
+
+    // Debounced so typing doesn't re-filter (and redraw the charts) on every keystroke.
+    const keywordTimers = new Map<number, ReturnType<typeof setTimeout>>();
+    function setKeyword(i: number, value: string) {
+        const fl = filters[i];
+        fl.keyword = value;
+        clearTimeout(keywordTimers.get(fl.id));
+        keywordTimers.set(fl.id, setTimeout(() => (fl.applied = value), 250));
     }
 
     function removeFilter(i: number) {
@@ -94,24 +110,63 @@
 
     // ---------- filtering ----------
 
+        // ---------- keyword index ----------
+    // Drop the OCR page markers, collapse whitespace, lowercase once so searches are cheap.
+    const cleanText = (t: string) => t.replace(/pgNbr=\d+/gi, " ").replace(/\s+/g, " ").trim().toLowerCase();
+
+    // document id → cleaned text. `documents` is filled in asynchronously by the parser,
+    // and this recomputes when it arrives.
+    const textByDocumentId = $derived.by(() => {
+        const m = new Map<string | number, string>();
+        for (const d of documents) m.set(d.id, cleanText(d.text ?? ""));
+        return m;
+    });
+
+    // list item → text. A creator's text is the text of all its documents.
+    const textByItem = $derived.by(() => {
+        const m = new Map<string | number, string>();
+        for (const it of items) {
+            if ("documentIds" in (it as any)) {
+                const ids: (string | number)[] = (it as any).documentIds;
+                m.set(it.id, ids.map((id) => textByDocumentId.get(id) ?? "").join(" "));
+            } else {
+                m.set(it.id, textByDocumentId.get(it.id) ?? "");
+            }
+        }
+        return m;
+    });
+
         // Which items pass every *complete* filter. A filter is complete once it has a
     // theme, a threshold, and a direction; incomplete ones are ignored so the list
     // doesn't change while you're still setting one up.
-    const passes = $derived.by(() => {
+        const passes = $derived.by(() => {
         const out = new Set<string | number>();
-        const active = filterActive
+
+        // theme filters count once they have a theme, a threshold, and a direction
+        const themeFilters = filterActive
             ? filters.filter(
-                  (f) => f.selectedOption !== undefined && f.threshold !== undefined && f.direction !== undefined,
+                  (f) => f.type === "theme" && f.selectedOption !== undefined && f.threshold !== undefined && f.direction !== undefined,
               )
             : [];
 
+        // each keyword filter becomes a list of terms that must ALL appear
+        const keywordTerms = filterActive
+            ? filters
+                  .filter((f) => f.type === "keyword")
+                  .map((f) => f.applied.toLowerCase().split(/\s+/).filter(Boolean))
+                  .filter((terms) => terms.length > 0)
+            : [];
+
         for (const it of items) {
-            const ok = active.every((fl) => {
+            const themesOk = themeFilters.every((fl) => {
                 const v = it.themeScores?.[Number(fl.selectedOption)];
-                if (v === undefined) return false; // no score for this theme: fails
+                if (v === undefined) return false;
                 return fl.direction === "above" ? v >= fl.threshold! : v <= fl.threshold!;
             });
-            if (ok) out.add(it.id);
+            if (!themesOk) continue;
+
+            const text = keywordTerms.length > 0 ? (textByItem.get(it.id) ?? "") : "";
+            if (keywordTerms.every((terms) => terms.every((t) => text.includes(t)))) out.add(it.id);
         }
         return out;
     });
@@ -221,101 +276,103 @@
     {/if}
 
     {#if filters.length === 0}            
-        <div
-            class="segment"
-            aria-label="Add filters"
-        >
-                <button
-                    class="seg-btn"
-                    onclick={addFilter}
-                >
-                    Filter by themes
-                </button>
-        </div>
+    <div class="segment" aria-label="Add filters">
+        <button class="seg-btn" onclick={() => addFilter("theme")}>Filter by themes</button>
+        <button class="seg-btn" onclick={() => addFilter("keyword")}>Filter by keyword</button>
+    </div>
     {:else}
     <div class="filters" class:disabled={!filterActive}>
         {#each filters as fl, i (fl.id)}
-            <div class="filter-row">
-                <select
-                class="field-select"
-                aria-label="Filter field"
-                onchange={(e) => (fl.selectedOption = e.currentTarget.value)}
-            >
-                {#each fields as f (f.id)}
-                    <option
-                        value={String(f.index)}
-                        selected={String(f.index) === fl.selectedOption}
-                    >{f.themeName}</option>
-                {/each}
-            </select>
-
-                <div
-                    class="segment"
-                    role="radiogroup"
-                    aria-label="Threshold"
+            {#if fl.type === "keyword"}
+                    <div class="filter-row">
+                        <input
+                            class="keyword-input"
+                            type="search"
+                            placeholder="Words in document text…"
+                            aria-label="Keyword filter"
+                            value={fl.keyword}
+                            oninput={(e) => setKeyword(i, e.currentTarget.value)}
+                        />
+                        <button
+                            class="remove"
+                            onclick={() => removeFilter(i)}
+                            aria-label="Remove filter"
+                            title="Remove filter">✕</button
+                        >
+                    </div>
+            {:else}
+                <div class="filter-row">
+                    <select
+                    class="field-select"
+                    aria-label="Filter field"
+                    onchange={(e) => (fl.selectedOption = e.currentTarget.value)}
                 >
-                    {#each THRESHOLDS as t (t)}
+                    {#each fields as f (f.id)}
+                        <option
+                            value={String(f.index)}
+                            selected={String(f.index) === fl.selectedOption}
+                        >{f.themeName}</option>
+                    {/each}
+                </select>
+
+                    <div
+                        class="segment"
+                        role="radiogroup"
+                        aria-label="Threshold"
+                    >
+                        {#each THRESHOLDS as t (t)}
+                            <button
+                                class="seg-btn"
+                                disabled={fl.selectedOption == undefined}
+                                class:active={fl.threshold === t}
+                                onclick={() => setThreshold(i, t)}
+                                aria-pressed={fl.threshold === t}
+                            >
+                                {t}
+                            </button>
+                        {/each}
+                    </div>
+                    <div class="and">and</div>
+                    <div
+                        class="segment"
+                        role="radiogroup"
+                        aria-label="Direction"
+                    >
                         <button
                             class="seg-btn"
-                            disabled={fl.selectedOption == undefined}
-                            class:active={fl.threshold === t}
-                            onclick={() => setThreshold(i, t)}
-                            aria-pressed={fl.threshold === t}
+                            disabled={fl.threshold === undefined}
+                            class:active={fl.direction === "below"}
+                            onclick={() => setDirection(i, "below")}
+                            aria-pressed={fl.direction === "below"}
+                            >Below</button
                         >
-                            {t}
-                        </button>
-                    {/each}
-                </div>
-                <div class="and">and</div>
-                <div
-                    class="segment"
-                    role="radiogroup"
-                    aria-label="Direction"
-                >
-                    <button
-                        class="seg-btn"
-                        disabled={fl.threshold === undefined}
-                        class:active={fl.direction === "below"}
-                        onclick={() => setDirection(i, "below")}
-                        aria-pressed={fl.direction === "below"}
-                        >Below</button
-                    >
-                    <button
-                        class="seg-btn"
-                        disabled={fl.threshold === undefined}
-                        class:active={fl.direction === "above"}
-                        onclick={() => setDirection(i, "above")}
-                        aria-pressed={fl.direction === "above"}
-                        >Above</button
-                    >
-                </div>
+                        <button
+                            class="seg-btn"
+                            disabled={fl.threshold === undefined}
+                            class:active={fl.direction === "above"}
+                            onclick={() => setDirection(i, "above")}
+                            aria-pressed={fl.direction === "above"}
+                            >Above</button
+                        >
+                    </div>
 
-                <button
-                    class="remove"
-                    onclick={() => removeFilter(i)}
-                    aria-label="Remove filter"
-                    title="Remove filter">✕</button
-                >
-            </div>
+                    <button
+                        class="remove"
+                        onclick={() => removeFilter(i)}
+                        aria-label="Remove filter"
+                        title="Remove filter">✕</button
+                    >
+                </div>
+            {/if}
         {/each}
 
         <div class="add-row">
-            <button
-                class="add"
-                onclick={addFilter}
-                aria-label="Add filter"
-                title="Add filter"
-            >
-                <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2.5"
-                    stroke-linecap="round"
-                >
-                    <path d="M12 5v14M5 12h14" />
-                </svg>
-            </button>
+            <div class="add-row">
+                <div class="segment" aria-label="Add filter">
+                    <button class="seg-btn" onclick={() => addFilter("theme")}>+ Theme</button>
+                    <button class="seg-btn" onclick={() => addFilter("keyword")}>+ Keyword</button>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -662,6 +719,23 @@
         display: flex;
         justify-content: center;
         padding-top: 8px;
+    }
+
+    .keyword-input {
+        flex: 1 1 130px;
+        min-width: 0;
+        border: 1px solid #dcd8ee;
+        background: var(--bg);
+        border-radius: 8px;
+        padding: 2px 10px;
+        font: inherit;
+        font-size: 13px;
+        color: var(--text);
+    }
+
+    .keyword-input:focus {
+        outline: none;
+        border-color: var(--accent);
     }
 
     .filters:has(.hint) .add-row {
