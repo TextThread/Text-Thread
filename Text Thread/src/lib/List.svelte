@@ -6,6 +6,7 @@
 
     interface Props {
         items?: ListItem[];
+        onSelectReference?: (item: ListItem) => void;
     }
 
     interface FilterState<T> {
@@ -20,6 +21,7 @@
 
     let {
         items = $bindable([]),
+        onSelectReference,
     }: Props = $props();
 
     // ---------- filter state ----------
@@ -81,6 +83,7 @@
         const listItemId = selectedOption;
         const selectedListItem = items.find((i) => i.id == listItemId);
         sortState.sortReference = selectedListItem;
+        if (selectedListItem) onSelectReference?.(selectedListItem);
     }
 
     function resetSort() {

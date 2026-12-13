@@ -93,6 +93,18 @@
     pdfLink = `documents/${(item as Document).documentId}.pdf`;
     selectedDocumentId = item?.id;
   }
+
+    // Non-toggling select, for when something other than a click picks an item
+  // (e.g. the list's sort reference).
+  const selectItem = (item: SelectableBase) => {
+    if (mode.selectableMode == 'creator') {
+      selectedCreatorId = item.id;
+      return;
+    }
+    pdfLink = `documents/${(item as Document).documentId}.pdf`;
+    selectedDocumentId = item.id;
+  };
+
 </script>
 
 <Spacer height={`${margin}px`}/>
@@ -106,6 +118,7 @@
     {#snippet first()}
       <List
         bind:items={listItems}
+        onSelectReference={selectItem}
       />
     {/snippet}
     {#snippet second()}
