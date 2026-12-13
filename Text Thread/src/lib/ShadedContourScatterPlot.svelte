@@ -22,8 +22,8 @@
   import { onMount } from 'svelte';
   import type { Size, ListItem } from '../types';
   import { themes } from '../state-data.svelte'
+  import { themeColor } from './theme-colors';
 
-  const PALETTE = ['#6d4aff', '#00a6a0', '#e2574c', '#d98e04', '#3b7dd8', '#b04ac7'];
   const MAX_CELLS = 600_000;
   const ZOOM_FACTOR = 1.4;
   const DENSITY_EPS = 0.25;
@@ -39,7 +39,7 @@
     /** Number of iso-levels per theme. */
     levels = 5,
     /** Normalized score above which a document counts as "in" a theme. */
-    threshold = $bindable(0.5),
+    threshold = $bindable(0.75),
     /** World-px radius guaranteed around every above-threshold point. */
     //captureRadius = 10,
     //regionLevel = 0.5,
@@ -416,7 +416,7 @@
     themes.map((t, a) => ({
       key: t.id,
       label: t.themeName,
-      color: PALETTE[a % PALETTE.length],
+      color: themeColor(t.id),
       values: normScores.map((row) => row[a]),   // still used for layout-related work
       raw: selectableItems.map((it) => it.themeScores[t.index] ?? 0),
     }))
@@ -944,6 +944,7 @@ function selectSeries(key: string) {
 
 <div class="topo-wrap" style:width={`${size.width}px`} style:height={`${size.height}px`} >
   <div class="canvas-frame">
+  
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <svg
       bind:this={svgEl}
@@ -1209,7 +1210,7 @@ function selectSeries(key: string) {
 
   .threshold input[type='range'] {
     width: 140px;
-    accent-color: var(--accent);
+    accent-color: #535353;
     cursor: pointer;
   }
 
@@ -1251,7 +1252,7 @@ function selectSeries(key: string) {
     width: 12px;
     height: 12px;
     border-radius: 3px;
-    background: linear-gradient(135deg, var(--c), #221d33);
+    background: var(--c);
   }
 
   .tooltip {

@@ -87,14 +87,14 @@
   }
 </script>
 
-<ModeButton/>
 <Spacer height={`${margin}px`}/>
 <section
   style:height={`calc(100vh - ${2 * margin + 2}px)`}
   style:width={`calc(100vw - ${2 * margin + 2}px)`}
   style:align-self='center'
 >
-  <SplitView orientation="horizontal" bind:size1={panelSizes[PANELS.LIST]} percentSplit={25} showSecond={true}>
+  <!-- outer split: list on the left -->
+<SplitView orientation="horizontal" title1={mode.selectableMode == 'creator' ? 'Creator Selector' : 'Document Selector'} bind:size1={panelSizes[PANELS.LIST]} percentSplit={25} showSecond={true}>
     {#snippet first()}
       <List
         bind:items={listItems}
@@ -103,7 +103,8 @@
     {#snippet second()}
       <SplitView orientation="horizontal" showSecond={selectedItem !== undefined}>
         {#snippet first()}
-          <SplitView orientation="vertical" bind:size1={panelSizes[PANELS.SCATTER_PLOT]} bind:size2={panelSizes[PANELS.PARALLEL_COORDINATED]}>
+          <!-- scatter on top, bar charts below -->
+          <SplitView orientation="vertical" title1="Document Map" title2="Document-level Theme Scores" bind:size1={panelSizes[PANELS.SCATTER_PLOT]} bind:size2={panelSizes[PANELS.PARALLEL_COORDINATED]}>
             {#snippet first()}
               <ShadedContourScatterPlot 
                 bind:size={panelSizes[PANELS.SCATTER_PLOT]}
@@ -133,7 +134,8 @@
         {/snippet}
         {#snippet second()}
         {#if selectedItem}
-            <SplitView orientation="vertical" percentSplit={20} bind:size1={panelSizes[PANELS.SMALL_MULTIPLE]} bind:size2={panelSizes[PANELS.READER]}>
+            <!-- small multiples on top, reader below -->
+            <SplitView orientation="vertical" title1="Snippet-level Theme Scores" title2="Document Reader" percentSplit={20} bind:size1={panelSizes[PANELS.SMALL_MULTIPLE]} bind:size2={panelSizes[PANELS.READER]}>
               {#snippet first()}
                 <ThemeSmallMultiples
                   bind:size={panelSizes[PANELS.SMALL_MULTIPLE]}
