@@ -54,6 +54,11 @@
   let hoveredBarItem = $state<SelectableBase | undefined>(undefined);
   // bar hover > scatter hover > selection, same priority the chart used
   let detailItem = $derived(hoveredBarItem ?? hoveredItem ?? selectedItem);    
+    // undefined = nothing checked = show every point
+  let visibleIds = $derived.by(() => {
+    const checked = listItems.filter((l) => l.checked);
+    return checked.length === 0 ? undefined : new Set(checked.map((l) => l.id));
+  });
   let lassoItems = $state<SelectableBase[]>([]);
 
   // ids differ between creators and documents, so drop the lasso when the mode flips
@@ -124,7 +129,8 @@
                   bind:size={panelSizes[PANELS.SCATTER_PLOT]}
                   onSelectItem={onSelectItem}
                   onHoverItem={(item) => { console.log('2 app:', item?.id); hoveredItem = item; }}
-                  selectableItems={listItems.filter((l) => l.checked).length == 0 ? listItems : listItems.filter((l) => l.checked)}
+                  selectableItems={listItems}
+                  {visibleIds}
                   highlightedItem={hoveredBarItem}
                   {selectedItem}
                   onLassoSelect={(items) => (lassoItems = items)}
