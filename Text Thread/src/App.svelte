@@ -113,7 +113,7 @@
                 layout="compact"
                 item={detailItem}
                 emptyTitle={'Hover a point or bar…'}
-                emptyHint={'Hovering shows a document\'s scores here. Selecting it pins that info and opens the document view.'}
+                emptyHint={'Hover to show a document\'s scores. Select it to pin that info here and open the document view.'}
                 headerText={'Document Detail'}
               />
             {/snippet}
