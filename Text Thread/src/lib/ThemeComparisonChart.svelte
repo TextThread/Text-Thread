@@ -11,15 +11,40 @@
     themes?: Theme[];
     onSelectItem?: (s: SelectableBase) => void;
     selectedItem?: SelectableBase;
+    hoveredItem?: SelectableBase;
+    onHoverBar?: (item: SelectableBase | undefined) => void;
+    lassoItems?: SelectableBase[];
+    onBrushSelect?: (items: SelectableBase[]) => void;
   }
   
-  let { checkedGroups = [], onSelectItem, selectedItem }: Props = $props();
+  let { checkedGroups = [], onSelectItem, selectedItem, hoveredItem, onHoverBar, lassoItems = [], onBrushSelect }: Props = $props();
   let maxScore = 1;
 
   const PLOT_HEIGHT = 50;
 
   let svgEls = $state([]);
   let hovered: SelectableBase = $state(undefined);
+  
+  $effect(() => {
+    onHoverBar?.(hovered);
+  });
+
+// What the bars should emphasize, hovering is first priority then the items
+// selected elsewhere (scatter plot, list). If the selected item has no bar
+// (it isn't checked), emphasize nothing rather than dimming every bar.
+const hasBar = (item?: SelectableBase) =>
+  item !== undefined && checkedGroups.some((g) => g.id === item.id);
+
+  // A hover (bar or scatter point) overrides everything with a single item;
+  // otherwise emphasize the lasso set plus the selected item (if it has a bar).
+  let focusedIds: Set<string | number> | undefined = $derived.by(() => {
+    const transient = brushing ? undefined : [hovered, hoveredItem].find(hasBar);
+    if (transient) return new Set([transient.id]);
+
+    const ids = new Set<string | number>(lassoItems.filter(hasBar).map((i) => i.id));
+    if (hasBar(selectedItem)) ids.add(selectedItem!.id);
+    return ids.size > 0 ? ids : undefined;
+  });
 
   function focusDoc(item: SelectableBase) {
     hovered = item;
@@ -28,6 +53,87 @@
   function clear() {
     hovered = undefined;
   }
+
+    // ---- brushing ----
+  // Persistent index range into checkedGroups; null = no brush.
+  let brush: { lo: number; hi: number } | null = $state(null);
+  let brushing = $state(false); // true only while a drag is in progress
+
+  // bars are evenly spaced bands, so pointer x maps directly to a bar index
+  function idxAt(clientX: number, rect: DOMRect) {
+    const frac = (clientX - rect.left) / rect.width;
+    return Math.min(checkedGroups.length - 1, Math.max(0, Math.floor(frac * checkedGroups.length)));
+  }
+
+  function dragBrush(e: PointerEvent, kind: 'new' | 'move' | 'left' | 'right') {
+    if (e.button !== 0 || checkedGroups.length === 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+
+    const cell = (e.currentTarget as HTMLElement).closest('.chart-cell') as HTMLElement;
+    const rect = cell.getBoundingClientRect();
+    const n = checkedGroups.length;
+    const startX = e.clientX;
+    const startIdx = idxAt(startX, rect);
+    const startRange = brush ? { ...brush } : null;
+    const shift = e.shiftKey;
+    let dragged = false;
+
+    const apply = (lo: number, hi: number) => {
+      if (brush && brush.lo === lo && brush.hi === hi) return;
+      brush = { lo, hi };
+      onBrushSelect?.(checkedGroups.slice(lo, hi + 1)); // live update while dragging
+    };
+
+    const move = (ev: PointerEvent) => {
+      if (!dragged && Math.abs(ev.clientX - startX) < 4) return; // still a click
+      dragged = true;
+      brushing = true;
+      const idx = idxAt(ev.clientX, rect);
+
+      if (kind === 'new') {
+        apply(Math.min(startIdx, idx), Math.max(startIdx, idx));
+      } else if (startRange) {
+        const { lo, hi } = startRange;
+        if (kind === 'move') {
+          const d = Math.max(-lo, Math.min(n - 1 - hi, idx - startIdx)); // clamp inside the chart
+          apply(lo + d, hi + d);
+        } else if (kind === 'left') {
+          apply(Math.min(idx, hi), hi);
+        } else {
+          apply(lo, Math.max(idx, lo));
+        }
+      }
+    };
+
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      brushing = false;
+      if (dragged) return;
+      // no drag: shift+click clears the brush/lasso set, plain click on empty space selects the bar
+      if (shift) {
+        brush = null;
+        onBrushSelect?.([]);
+      } else if (kind === 'new') {
+        onSelectItem?.(checkedGroups[startIdx]);
+      }
+    };
+
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  }
+
+  // Drop the band if the selection no longer matches it: the lasso replaced it,
+  // or the checked documents changed so the indices point at different bars.
+  $effect(() => {
+    if (!brush || brushing) return;
+    const expected = checkedGroups.slice(brush.lo, brush.hi + 1).map((g) => g.id);
+    const actual = new Set(lassoItems.map((i) => i.id));
+    if (expected.length !== actual.size || expected.some((id) => !actual.has(id))) brush = null;
+  });
 
   /*
    * Draw all charts. Re-runs whenever props, DOM nodes, or hover state change.
@@ -42,10 +148,6 @@
       if (els[ti]) drawChart(els[ti], ti, ths, docs, maxScore);
     });
   });
-
-  const onMouseDown = (item) => {
-    onSelectItem(item)
-  }
 
   function drawChart(svgEl, ti) {
     const nBars = checkedGroups.length;
@@ -76,8 +178,7 @@
             .attr('width', xScale.bandwidth())
             .attr('fill', 'var(--accent)')
             .on('mouseenter.focus', (_, i) => focusDoc(i))
-            .on('mouseleave.focus', clear)
-            .on('mousedown', (_, i) => onMouseDown(i)),
+            .on('mouseleave.focus', clear),
         (update) => update, // handled below
         (exit) => exit.remove()
       )
@@ -97,17 +198,20 @@
       .on('blur.a11y', clear);
   }
 
-  /** dim all bars except the hovered document's, in every chart */
+  /** dim every bar not in the focused set, in every chart */
   $effect(() => {
-    const hoveredItem = hovered; // track hover state
-    const els = svgEls; // ...and the chart elements
+    const ids = focusedIds;
+    const els = svgEls;
+    checkedGroups; // re-apply after bars are redrawn
     els.forEach((el) => {
       if (!el) return;
-      const svg = select(el);
-      svg.classed('has-focus', hoveredItem !== undefined);
-      svg.selectAll('rect').classed('on', (item) => hoveredItem !== undefined && item.id === hoveredItem.id);
+      select(el)
+        .selectAll('rect')
+        .style('opacity', (item: any) => (!ids || ids.has(item.id) ? 1 : 0.25));
     });
   });
+
+  $inspect('3 chart:', hoveredItem?.id, focusedItem?.id);
 </script>
 
 <div class="wrap">
@@ -115,11 +219,29 @@
     {#each themes as theme, ti}
       <div class="chart-row">
         <div class="chart-title" title={theme.themeName}>{theme.themeName}</div>
-        <svg
-          class="chart-svg"
-          bind:this={svgEls[ti]}
-          onmouseleave={clear}
-        ></svg>
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+                  <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="chart-cell" onpointerdown={(e) => dragBrush(e, 'new')}>
+          <svg
+            class="chart-svg"
+            bind:this={svgEls[ti]}
+            onmouseleave={clear}
+          ></svg>
+          {#if brush}
+            <!-- svelte-ignore a11y_no_static_element_interactions -->
+            <div
+              class="brush-band"
+              style:left="{(brush.lo / checkedGroups.length) * 100}%"
+              style:width="{((brush.hi - brush.lo + 1) / checkedGroups.length) * 100}%"
+              onpointerdown={(e) => dragBrush(e, 'move')}
+            >
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <div class="brush-handle left" onpointerdown={(e) => dragBrush(e, 'left')}></div>
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <div class="brush-handle right" onpointerdown={(e) => dragBrush(e, 'right')}></div>
+            </div>
+          {/if}
+        </div>
       </div>
     {/each}
     <div class="item-row">
@@ -198,15 +320,43 @@
     transition: opacity 0.12s;
   }
 
-  .has-focus :global(.col) {
-    opacity: 0.25;
+  .chart-cell {
+    position: relative;
+    min-width: 0;
+    touch-action: none;
+    user-select: none;
   }
 
-  .has-focus :global(.col .on) {
-    opacity: 1;
+  .brush-band {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: rgba(109, 74, 255, 0.15);
+    border-left: 1px solid #6d4aff;
+    border-right: 1px solid #6d4aff;
+    cursor: grab;
   }
 
-  
+  .brush-band:active {
+    cursor: grabbing;
+  }
+
+  .brush-handle {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 8px;
+    cursor: ew-resize;
+  }
+
+  .brush-handle.left {
+    left: -4px;
+  }
+
+  .brush-handle.right {
+    right: -4px;
+  }
+
   @media (max-width: 700px) {
     .wrap { grid-template-columns: 1fr; }
   }

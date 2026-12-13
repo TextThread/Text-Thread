@@ -64,6 +64,11 @@
     maxZoom = 12,
     selectableItems,
     onSelectItem,
+    onHoverItem,
+    highlightedItem,
+    selectedItem,
+    onLassoSelect,
+    lassoItems = [],
   }: {
     size?: Size;
     cell?: number;
@@ -87,6 +92,11 @@
     maxZoom?: number;
     selectableItems: ListItem[];
     onSelectItem: (d: ListItem) => void;
+    onHoverItem?: (d: ListItem | undefined) => void;
+    highlightedItem?: ListItem;
+    selectedItem?: ListItem;
+    onLassoSelect?: (items: ListItem[]) => void;
+    lassoItems?: ListItem[];
   } = $props();
 
   // ---------- math helpers ----------
@@ -466,6 +476,7 @@ function selectSeries(key: string) {
   onMount(() => {
     const sel = select(svgEl!);
     zb = d3zoom<SVGSVGElement, unknown>()
+      .filter((e: any) => (e.type === 'wheel' || !e.shiftKey) && (!e.ctrlKey || e.type === 'wheel') && !e.button)
       .scaleExtent([1, maxZoom])
       .translateExtent([
         [0, 0],
@@ -808,6 +819,51 @@ function selectSeries(key: string) {
   // ---------- 8. hover / selection (world coords via inverse transform) ----------
 
   let hoverIdx: number | null = $state(null);
+
+  let lasso: [number, number][] | null = $state(null);
+  const lassoIds = $derived(new Set(lassoItems.map((i) => i.id)));
+
+  // pointer position in the svg's own coordinate units (same math onMove uses)
+  function toLocal(e: MouseEvent): [number, number] {
+    const r = svgEl!.getBoundingClientRect();
+    return [
+      (e.clientX - r.left) * (size.width / r.width),
+      (e.clientY - r.top) * (size.height / r.height),
+    ];
+  }
+
+  // ray-casting point-in-polygon
+  function pointInPolygon(px: number, py: number, poly: [number, number][]): boolean {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i];
+      const [xj, yj] = poly[j];
+      if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  }
+
+  function finishLasso() {
+    const poly = lasso ?? [];
+    lasso = null;
+    if (poly.length < 3) {
+      onLassoSelect?.([]); // shift+click clears the lasso selection
+      return;
+    }
+    // test in screen space: world coords -> screen via the current zoom transform
+    const inside = selectableItems.filter((_, i) => {
+      const p = docPix[i];
+      return p ? pointInPolygon(p[0] * view.k + view.x, p[1] * view.k + view.y, poly) : false;
+    });
+    onLassoSelect?.(inside);
+  }
+  
+  $effect(() => {
+  const item = hoverIdx === null ? undefined : selectableItems[hoverIdx];
+  console.log('1 scatter:', item?.id, '| callback is', typeof onHoverItem);
+  onHoverItem?.(item);
+});
+  
   let hoverTheme: number | null = $state(null);
   let mouse: { x: number; y: number } | null = $state(null);
   let downAt: { x: number; y: number } | null = null;
@@ -818,6 +874,12 @@ function selectSeries(key: string) {
 
   function onMove(e: MouseEvent) {
     if (!svgEl || !selectableItems.length) return;
+    if (lasso) {
+      const p = toLocal(e);
+      const last = lasso[lasso.length - 1];
+      if (Math.hypot(p[0] - last[0], p[1] - last[1]) > 3) lasso.push(p);
+      return;
+    }
     const r = svgEl.getBoundingClientRect();
     const mx = (e.clientX - r.left) * (size.width / r.width);
     const my = (e.clientY - r.top) * (size.height / r.height);
@@ -844,10 +906,22 @@ function selectSeries(key: string) {
   }
 
   function onDown(e: MouseEvent) {
+    if (e.shiftKey && svgEl) {
+      e.preventDefault();
+      hoverIdx = null;
+      hoverTheme = null;
+      lasso = [toLocal(e)];
+      downAt = null;
+      return;
+    }
     downAt = { x: e.clientX, y: e.clientY };
   }
 
   function onUp(e: MouseEvent) {
+    if (lasso) {
+      finishLasso();
+      return;
+    }
     const isClick =
       downAt && Math.hypot(e.clientX - downAt.x, e.clientY - downAt.y) < 5;
     downAt = null;
@@ -858,6 +932,14 @@ function selectSeries(key: string) {
   const fmtDate = (d: Date) =>
     d instanceof Date && !isNaN(d.getTime()) ? d.toISOString().slice(0, 10) : '';
   const fmtScore = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2));
+
+  // Only dim when the selected item actually has a point on the plot.
+  // Otherwise (e.g. it was filtered out) everything would dim for no reason.
+  const selectedId = $derived(
+    selectedItem && selectableItems.some((s) => s.id === selectedItem.id)
+      ? selectedItem.id
+      : undefined
+  );
 </script>
 
 <div class="topo-wrap" style:width={`${size.width}px`} style:height={`${size.height}px`} >
@@ -874,7 +956,7 @@ function selectSeries(key: string) {
       onmousemove={onMove}
       onmousedown={onDown}
       onmouseup={onUp}
-      onmouseleave={() => { hoverIdx = null; hoverTheme = null; mouse = null; downAt = null; }}
+      onmouseleave={() => { hoverIdx = null; hoverTheme = null; mouse = null; downAt = null; lasso = null;}}
     >
       <g transform="translate({view.x},{view.y}) scale({view.k})">
         {#each bandGroups as g (g.series.key)}
@@ -900,13 +982,33 @@ function selectSeries(key: string) {
           <circle
             cx={docPix[i]?.[0]}
             cy={docPix[i]?.[1]}
-            r={pointRadius / view.k}
-            fill={hoverIdx === i ? '#6d4aff' : pointColor}
+            r={hoverIdx === i || item.id === selectedId ? pointRadius + 2 / view.k : pointRadius / view.k}
+            stroke={hoverIdx === i || item.id === selectedId ? pointColor: ''}
+            stroke-width={2.5 / view.k}
+            fill={hoverIdx === i || item.id === selectedId ? "white" : pointColor}
+            opacity={(selectedId !== undefined || lassoIds.size > 0) && item.id !== selectedId && !lassoIds.has(item.id) ? 0.2 : 1}
+            style="transition: opacity 0.12s"
             onclick={() => onSelectItem(item)}
           >
             <title>{item.name}</title>
           </circle>
         {/each}
+
+        <!-- highlighted point (from bar hover), drawn on top of everything -->
+        {#if highlightedItem}
+          {@const hi = selectableItems.findIndex((s) => s.id === highlightedItem.id)}
+          {#if hi >= 0 && docPix[hi]}
+            <circle
+              cx={docPix[hi][0]}
+              cy={docPix[hi][1]}
+              r={(pointRadius + 2) / view.k}
+              fill=white
+              stroke="#2b2740"
+              stroke-width={2.5 / view.k}
+              pointer-events="none"
+            />
+          {/if}
+        {/if}
 
         <!-- THEME NODES (add this) -->
         {#each themes as t, a}
@@ -931,6 +1033,17 @@ function selectSeries(key: string) {
         {/each}
 
       </g>
+      {#if lasso && lasso.length > 1}
+        <polygon
+          points={lasso.map((p) => p.join(',')).join(' ')}
+          fill="#6d4aff"
+          fill-opacity="0.08"
+          stroke="#6d4aff"
+          stroke-width="1.5"
+          stroke-dasharray="4 3"
+          pointer-events="none"
+        />
+      {/if}
     </svg>
 
     <div class="hud">
