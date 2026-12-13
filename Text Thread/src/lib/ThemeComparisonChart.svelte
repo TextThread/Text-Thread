@@ -11,15 +11,32 @@
     themes?: Theme[];
     onSelectItem?: (s: SelectableBase) => void;
     selectedItem?: SelectableBase;
+    hoveredItem?: SelectableBase;
+    onHoverBar?: (item: SelectableBase | undefined) => void;
   }
   
-  let { checkedGroups = [], onSelectItem, selectedItem }: Props = $props();
+  let { checkedGroups = [], onSelectItem, selectedItem, hoveredItem, onHoverBar }: Props = $props();
   let maxScore = 1;
 
   const PLOT_HEIGHT = 50;
 
   let svgEls = $state([]);
   let hovered: SelectableBase = $state(undefined);
+  
+  $effect(() => {
+    onHoverBar?.(hovered);
+  });
+
+// What the bars should emphasize, hovering is first priority then the items
+// selected elsewhere (scatter plot, list). If the selected item has no bar
+// (it isn't checked), emphasize nothing rather than dimming every bar.
+const hasBar = (item?: SelectableBase) =>
+  item !== undefined && checkedGroups.some((g) => g.id === item.id);
+
+// priority: hovered bar > hovered scatter point > selected item
+let focusedItem: SelectableBase | undefined = $derived(
+  [hovered, hoveredItem, selectedItem].find(hasBar)
+);
 
   function focusDoc(item: SelectableBase) {
     hovered = item;
@@ -99,15 +116,20 @@
 
   /** dim all bars except the hovered document's, in every chart */
   $effect(() => {
-    const hoveredItem = hovered; // track hover state
+    const hoveredItem = focusedItem; // track hover + selection state
+    checkedGroups; // re-apply after bars are redrawn
     const els = svgEls; // ...and the chart elements
     els.forEach((el) => {
       if (!el) return;
       const svg = select(el);
-      svg.classed('has-focus', hoveredItem !== undefined);
-      svg.selectAll('rect').classed('on', (item) => hoveredItem !== undefined && item.id === hoveredItem.id);
+      svg.selectAll('rect')
+        .style('opacity', (item) =>
+          hoveredItem === undefined || item.id === hoveredItem.id ? 1 : 0.25
+        );
     });
   });
+
+  $inspect('3 chart:', hoveredItem?.id, focusedItem?.id);
 </script>
 
 <div class="wrap">
@@ -196,14 +218,6 @@
   .chart-svg :global(.col) {
     cursor: pointer;
     transition: opacity 0.12s;
-  }
-
-  .has-focus :global(.col) {
-    opacity: 0.25;
-  }
-
-  .has-focus :global(.col .on) {
-    opacity: 1;
   }
 
   

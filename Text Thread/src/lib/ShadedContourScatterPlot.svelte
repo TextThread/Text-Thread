@@ -64,6 +64,8 @@
     maxZoom = 12,
     selectableItems,
     onSelectItem,
+    onHoverItem,
+    highlightedItem,
   }: {
     size?: Size;
     cell?: number;
@@ -87,6 +89,8 @@
     maxZoom?: number;
     selectableItems: ListItem[];
     onSelectItem: (d: ListItem) => void;
+    onHoverItem?: (d: ListItem | undefined) => void;
+    highlightedItem?: ListItem;
   } = $props();
 
   // ---------- math helpers ----------
@@ -808,6 +812,13 @@ function selectSeries(key: string) {
   // ---------- 8. hover / selection (world coords via inverse transform) ----------
 
   let hoverIdx: number | null = $state(null);
+  
+  $effect(() => {
+  const item = hoverIdx === null ? undefined : selectableItems[hoverIdx];
+  console.log('1 scatter:', item?.id, '| callback is', typeof onHoverItem);
+  onHoverItem?.(item);
+});
+  
   let hoverTheme: number | null = $state(null);
   let mouse: { x: number; y: number } | null = $state(null);
   let downAt: { x: number; y: number } | null = null;
@@ -900,13 +911,31 @@ function selectSeries(key: string) {
           <circle
             cx={docPix[i]?.[0]}
             cy={docPix[i]?.[1]}
-            r={pointRadius / view.k}
-            fill={hoverIdx === i ? '#6d4aff' : pointColor}
+            r={hoverIdx === i ? pointRadius + 2 / view.k : pointRadius / view.k}
+            stroke={hoverIdx === i ? pointColor: ''}
+            stroke-width={2.5 / view.k}
+            fill={hoverIdx === i ? "white" : pointColor}
             onclick={() => onSelectItem(item)}
           >
             <title>{item.name}</title>
           </circle>
         {/each}
+
+        <!-- highlighted point (from bar hover), drawn on top of everything -->
+        {#if highlightedItem}
+          {@const hi = selectableItems.findIndex((s) => s.id === highlightedItem.id)}
+          {#if hi >= 0 && docPix[hi]}
+            <circle
+              cx={docPix[hi][0]}
+              cy={docPix[hi][1]}
+              r={(pointRadius + 2) / view.k}
+              fill=white
+              stroke="#2b2740"
+              stroke-width={2.5 / view.k}
+              pointer-events="none"
+            />
+          {/if}
+        {/if}
 
         <!-- THEME NODES (add this) -->
         {#each themes as t, a}

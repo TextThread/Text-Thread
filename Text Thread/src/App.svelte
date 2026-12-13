@@ -30,6 +30,7 @@
   let selectedCreatorId = $state<string | number | undefined>(undefined);
   let selectedDocuments = $state<Record<string | number, boolean>>({});
   let selectedDocumentId = $state<string | number | undefined>(undefined);
+  
   let [listItems, listGroups] = $derived.by(() => {
     const documentList = documents.map<ListItem>((d) => ({
       ...d,
@@ -48,6 +49,8 @@
   let selectedItem = $derived.by(() => {
     return listItems.find((l) => mode.selectableMode == 'creator' ? l.id == selectedCreatorId : l.id == selectedDocumentId);
   });
+  let hoveredItem = $state<SelectableBase | undefined>(undefined);
+  let hoveredBarItem = $state<SelectableBase | undefined>(undefined);  
 
   $inspect(pdfLink);
 
@@ -98,15 +101,20 @@
               <ShadedContourScatterPlot 
                 bind:size={panelSizes[PANELS.SCATTER_PLOT]}
                 onSelectItem={onSelectItem}
+                onHoverItem={(item) => { console.log('2 app:', item?.id); hoveredItem = item; }}
                 selectableItems={listItems.filter((l) => l.checked).length == 0 ? listItems : listItems.filter((l) => l.checked)}
+                highlightedItem={hoveredBarItem}
+                            
               />
             {/snippet}
             {#snippet second()}
               <ThemeComparisonChart
                 checkedGroups={listItems.filter((l) => l.checked).length == 0 ? listItems : listItems.filter((l) => l.checked)}
                 size={panelSizes[PANELS.PARALLEL_COORDINATED]}
+                onHoverBar={(item) => (hoveredBarItem = item)}  
                 {onSelectItem}
                 {selectedItem}
+                {hoveredItem}
               />
             {/snippet}
           </SplitView>
