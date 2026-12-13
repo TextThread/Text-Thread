@@ -7,6 +7,7 @@
     interface Props {
         items?: ListItem[];
         onSelectReference?: (item: ListItem) => void;
+        filteredItems?: ListItem[];
     }
 
     interface FilterState<T> {
@@ -21,6 +22,7 @@
 
     let {
         items = $bindable([]),
+        filteredItems = $bindable([]),
         onSelectReference,
     }: Props = $props();
 
@@ -40,7 +42,7 @@
         const field = themes[0];
         if (!field) return;
 
-        filters.push({ id: nextFilterId, field: [field], selectedOption: undefined, threshold: undefined, direction: undefined });
+        filters.push({ id: nextFilterId, field: [field], selectedOption: String(field.index), threshold: undefined, direction: undefined });
         currentFilterId++;
     }
 
@@ -92,69 +94,47 @@
 
     // ---------- filtering ----------
 
-    /** min-max normalize all item values per field, once, per items change. */
-    const ranges = $derived.by(() => {
-        const r: Record<string, { lo: number; hi: number }> = {};
-        for (const f of fields) {
-            let lo = Infinity,
-                hi = -Infinity;
-            for (const it of items) {
-                // const v = it.values?[f.key];
-                // if (v === undefined) continue;
-                // lo = Math.min(lo, v);
-                // hi = Math.max(hi, v);
-            }
-            if (lo === Infinity) {
-                lo = 0;
-                hi = 1;
-            }
-            if (hi - lo < 1e-9) {
-                lo = 0;
-                hi = 1;
-            }
-            r[f.id] = { lo, hi };
-        }
-        return r;
-    });
-
+        // Which items pass every *complete* filter. A filter is complete once it has a
+    // theme, a threshold, and a direction; incomplete ones are ignored so the list
+    // doesn't change while you're still setting one up.
     const passes = $derived.by(() => {
         const out = new Set<string | number>();
-        outer: for (const it of items) {
-            if (!filterActive || filters.length === 0) {
-                out.add(it.id);
-                continue;
-            }
-            for (const fl of filters) {
-                const v = 1;
-                // const v = it.values?[fl.field.key];
-                // if (v === undefined) continue outer; // missing value → fails
-                const rng = ranges[fl.id];
-                const norm = normalize(v, rng.lo, rng.hi);
-                const ok =
-                    fl.threshold !== undefined &&
-                    fl.direction !== undefined &&
-                    fl.direction === "above"
-                        ? norm >= fl.threshold
-                        : norm <= fl.threshold!;
-                if (!ok) continue outer;
-            }
-            out.add(it.id);
+        const active = filterActive
+            ? filters.filter(
+                  (f) => f.selectedOption !== undefined && f.threshold !== undefined && f.direction !== undefined,
+              )
+            : [];
+
+        for (const it of items) {
+            const ok = active.every((fl) => {
+                const v = it.themeScores?.[Number(fl.selectedOption)];
+                if (v === undefined) return false; // no score for this theme: fails
+                return fl.direction === "above" ? v >= fl.threshold! : v <= fl.threshold!;
+            });
+            if (ok) out.add(it.id);
         }
         return out;
     });
-
-    const visibleItems = $derived(items.filter((it) => passes.has(it.id)));
-    const checkedCount = $derived(items.filter((i) => i.checked).length);
 
     // Bar thickness in px: 1px per bar as requested
     const BAR_W = 4;
     const GAP = 0;
 
     const filtered = $derived(
-        items.filter((item) =>
-            item.name.toLowerCase().includes(filter.trim().toLowerCase()),
+        items.filter(
+            (item) =>
+                passes.has(item.id) &&
+                item.name.toLowerCase().includes(filter.trim().toLowerCase()),
         ),
     );
+
+        // Publish what the list is currently showing so other views can follow it.
+    $effect(() => {
+        filteredItems = filtered;
+    });
+
+    // counts reflect what's currently shown (after search box + threshold filters)
+    const checkedCount = $derived(filtered.filter((i) => i.checked).length);
 
     const filteredSorted = $derived(sortItems(filtered, sortState));
 
@@ -254,18 +234,20 @@
         </div>
     {:else}
     <div class="filters" class:disabled={!filterActive}>
-        {#each filters as fl, i (i)}
+        {#each filters as fl, i (fl.id)}
             <div class="filter-row">
                 <select
-                    class="field-select"
-                    value={fl.id}
-                    onchange={(e) => setField(i, e.currentTarget.value)}
-                    aria-label="Filter field"
-                >
-                    {#each fields as f (f.id)}
-                        <option value={f.index}>{f.themeName}</option>
-                    {/each}
-                </select>
+                class="field-select"
+                aria-label="Filter field"
+                onchange={(e) => (fl.selectedOption = e.currentTarget.value)}
+            >
+                {#each fields as f (f.id)}
+                    <option
+                        value={String(f.index)}
+                        selected={String(f.index) === fl.selectedOption}
+                    >{f.themeName}</option>
+                {/each}
+            </select>
 
                 <div
                     class="segment"
@@ -350,7 +332,7 @@
     {/if}
 
     <footer>
-        {checkedCount}/{items.length} selected
+        {checkedCount}/{filtered.length} selected
     </footer>
 
     <div class="list-container">

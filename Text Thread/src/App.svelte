@@ -32,6 +32,15 @@
   let selectedDocuments = $state<Record<string | number, boolean>>({});
   let selectedDocumentId = $state<string | number | undefined>(undefined);
   
+    let filteredItems = $state<ListItem[]>([]);
+
+  // Checked documents among those the list currently shows; if none are checked,
+  // everything the list shows.
+  const shownGroups = $derived.by(() => {
+    const checked = filteredItems.filter((l) => l.checked);
+    return checked.length === 0 ? filteredItems : checked;
+  });
+  
   let [listItems, listGroups] = $derived.by(() => {
     const documentList = documents.map<ListItem>((d) => ({
       ...d,
@@ -55,10 +64,7 @@
   // bar hover > scatter hover > selection, same priority the chart used
   let detailItem = $derived(hoveredBarItem ?? hoveredItem ?? selectedItem);    
     // undefined = nothing checked = show every point
-  let visibleIds = $derived.by(() => {
-    const checked = listItems.filter((l) => l.checked);
-    return checked.length === 0 ? undefined : new Set(checked.map((l) => l.id));
-  });
+  let visibleIds = $derived(new Set(shownGroups.map((l) => l.id)));
   let lassoItems = $state<SelectableBase[]>([]);
 
   // ids differ between creators and documents, so drop the lasso when the mode flips
@@ -118,6 +124,7 @@
     {#snippet first()}
       <List
         bind:items={listItems}
+        bind:filteredItems
         onSelectReference={selectItem}
       />
     {/snippet}
@@ -153,7 +160,7 @@
               {/snippet}
               {#snippet second()}
                 <ThemeComparisonChart
-                  checkedGroups={listItems.filter((l) => l.checked).length == 0 ? listItems : listItems.filter((l) => l.checked)}
+                  checkedGroups={shownGroups}
                   size={panelSizes[PANELS.PARALLEL_COORDINATED]}
                   onHoverBar={(item) => (hoveredBarItem = item)}
                   onBrushSelect={(items) => (lassoItems = items)}  

@@ -157,7 +157,10 @@ const hasBar = (item?: SelectableBase) =>
 
   function drawChart(svgEl, ti) {
     const nBars = checkedGroups.length;
-    if (nBars === 0) return;
+    if (nBars === 0) {
+      select(svgEl).selectAll('rect').remove();
+      return;
+    }
     const si = themes[ti].index; // score slot for this theme; not necessarily its position in `themes`
     // shared scales — bars fill the full width of each chart
     const width = 1 * nBars; // viewBox units, stretched to container

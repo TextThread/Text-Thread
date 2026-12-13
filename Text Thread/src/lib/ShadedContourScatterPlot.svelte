@@ -443,8 +443,11 @@
   } */
 
   let hidden = $state<string[]>([]);
+  const isVisible = (key: string) => !hidden.includes(key);
+
   const visibleSeries = $derived(series.filter((s) => !hidden.includes(s.key)));
-  const isVisible = (item: ListItem) => !visibleIds || visibleIds.has(item.id);
+    // A point is drawn (and hoverable/lassoable) if nothing is filtered or it's in the shown set.
+  const isDocShown = (item: ListItem) => !visibleIds || visibleIds.has(item.id);
 
   function toggleSeries(key: string) {
     hidden = hidden.includes(key) ? hidden.filter((k) => k !== key) : [...hidden, key];
@@ -854,7 +857,7 @@ function selectSeries(key: string) {
     }
     // test in screen space: world coords -> screen via the current zoom transform
     const inside = selectableItems.filter((item, i) => {
-      if (!isVisible(item)) return false;
+      if (!isDocShown(item)) return false;
       const p = docPix[i];
       return p ? pointInPolygon(p[0] * view.k + view.x, p[1] * view.k + view.y, poly) : false;
     });
@@ -892,7 +895,7 @@ function selectSeries(key: string) {
     const snap2 = snap * snap;
     let best = -1, bestD = snap2;
     for (let i = 0; i < docPix.length; i++) {
-      if (!isVisible(selectableItems[i])) continue;
+      if (!isDocShown(selectableItems[i])) continue;
       const d = (docPix[i][0] - wx) ** 2 + (docPix[i][1] - wy) ** 2;
       if (d < bestD) { bestD = d; best = i; }
     }
@@ -940,7 +943,7 @@ function selectSeries(key: string) {
   // Only dim when the selected item actually has a point on the plot.
   // Otherwise (e.g. it was filtered out) everything would dim for no reason.
   const selectedId = $derived(
-    selectedItem && selectableItems.some((s) => s.id === selectedItem.id && isVisible(s))
+    selectedItem && selectableItems.some((s) => s.id === selectedItem.id && isDocShown(s))
       ? selectedItem.id
       : undefined
   );
@@ -997,7 +1000,7 @@ function selectSeries(key: string) {
             opacity={(selectedId !== undefined || lassoIds.size > 0) && item.id !== selectedId && !lassoIds.has(item.id) ? 0.2 : 1}
             style="transition: opacity 0.12s"
             onclick={() => onSelectItem(item)}
-            style:display={isVisible(item) ? null : 'none'}
+            style:display={isDocShown(item) ? null : 'none'}
           >
             <title>{item.name}</title>
           </circle>
