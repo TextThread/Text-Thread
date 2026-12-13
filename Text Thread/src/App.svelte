@@ -32,6 +32,15 @@
   let selectedDocuments = $state<Record<string | number, boolean>>({});
   let selectedDocumentId = $state<string | number | undefined>(undefined);
   
+    let filteredItems = $state<ListItem[]>([]);
+
+  // Checked documents among those the list currently shows; if none are checked,
+  // everything the list shows.
+  const shownGroups = $derived.by(() => {
+    const checked = filteredItems.filter((l) => l.checked);
+    return checked.length === 0 ? filteredItems : checked;
+  });
+  
   let [listItems, listGroups] = $derived.by(() => {
     const documentList = documents.map<ListItem>((d) => ({
       ...d,
@@ -54,6 +63,8 @@
   let hoveredBarItem = $state<SelectableBase | undefined>(undefined);
   // bar hover > scatter hover > selection, same priority the chart used
   let detailItem = $derived(hoveredBarItem ?? hoveredItem ?? selectedItem);    
+    // undefined = nothing checked = show every point
+  let visibleIds = $derived(new Set(shownGroups.map((l) => l.id)));
   let lassoItems = $state<SelectableBase[]>([]);
 
   // ids differ between creators and documents, so drop the lasso when the mode flips
@@ -88,6 +99,18 @@
     pdfLink = `documents/${(item as Document).documentId}.pdf`;
     selectedDocumentId = item?.id;
   }
+
+    // Non-toggling select, for when something other than a click picks an item
+  // (e.g. the list's sort reference).
+  const selectItem = (item: SelectableBase) => {
+    if (mode.selectableMode == 'creator') {
+      selectedCreatorId = item.id;
+      return;
+    }
+    pdfLink = `documents/${(item as Document).documentId}.pdf`;
+    selectedDocumentId = item.id;
+  };
+
 </script>
 
 <Spacer height={`${margin}px`}/>
@@ -101,6 +124,8 @@
     {#snippet first()}
       <List
         bind:items={listItems}
+        bind:filteredItems
+        onSelectReference={selectItem}
       />
     {/snippet}
     {#snippet second()}
@@ -124,7 +149,8 @@
                   bind:size={panelSizes[PANELS.SCATTER_PLOT]}
                   onSelectItem={onSelectItem}
                   onHoverItem={(item) => { console.log('2 app:', item?.id); hoveredItem = item; }}
-                  selectableItems={listItems.filter((l) => l.checked).length == 0 ? listItems : listItems.filter((l) => l.checked)}
+                  selectableItems={listItems}
+                  {visibleIds}
                   highlightedItem={hoveredBarItem}
                   {selectedItem}
                   onLassoSelect={(items) => (lassoItems = items)}
@@ -134,7 +160,7 @@
               {/snippet}
               {#snippet second()}
                 <ThemeComparisonChart
-                  checkedGroups={listItems.filter((l) => l.checked).length == 0 ? listItems : listItems.filter((l) => l.checked)}
+                  checkedGroups={shownGroups}
                   size={panelSizes[PANELS.PARALLEL_COORDINATED]}
                   onHoverBar={(item) => (hoveredBarItem = item)}
                   onBrushSelect={(items) => (lassoItems = items)}  

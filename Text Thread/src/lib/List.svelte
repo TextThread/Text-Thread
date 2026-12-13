@@ -1,30 +1,32 @@
 <script lang="ts">
     import type { Theme, ListItem } from "../types";
-    import { themes, mode } from '../state-data.svelte'
+    import { themes, mode, documents } from '../state-data.svelte'
     import { themeColor } from './theme-colors';
+    import { sortState, clearSort, sortItems } from './sort-state.svelte';
 
     interface Props {
         items?: ListItem[];
+        onSelectReference?: (item: ListItem) => void;
+        filteredItems?: ListItem[];
     }
 
     interface FilterState<T> {
         id: number;
+        type: "theme" | "keyword";
         field: T;
         selectedOption: string | undefined;
         threshold: number | undefined; // one of 0, 0.25, 0.5, 0.75, 1
         direction: "above" | "below" | undefined;
-    }
-
-    interface SortState {
-        sortType: "reference" | "theme" | undefined;
-        sortReference: ListItem | undefined;
-        sortTheme: Theme | undefined;
+        keyword: string;  // what's typed in the box
+        applied: string;  // debounced copy that the filter actually uses
     }
 
     const THRESHOLDS = [0, 0.25, 0.5, 0.75, 1];
 
     let {
         items = $bindable([]),
+        filteredItems = $bindable([]),
+        onSelectReference,
     }: Props = $props();
 
     // ---------- filter state ----------
@@ -38,14 +40,26 @@
     let filterActive = $state(true);
     let currentFilterId = $state(0);
     let nextFilterId = $derived(currentFilterId+1);
-    let sortState: SortState = $state({ sortType: undefined, sortReference: undefined, sortTheme: undefined });
-
-    function addFilter() {
-        const field = themes[0];
-        if (!field) return;
-
-        filters.push({ id: nextFilterId, field: [field], selectedOption: undefined, threshold: undefined, direction: undefined });
+    
+    function addFilter(type: "theme" | "keyword" = "theme") {
+        const base = { id: nextFilterId, threshold: undefined, direction: undefined, keyword: "", applied: "" };
+        if (type === "keyword") {
+            filters.push({ ...base, type, field: [], selectedOption: undefined });
+        } else {
+            const field = themes[0];
+            if (!field) return;
+            filters.push({ ...base, type, field: [field], selectedOption: String(field.index) });
+        }
         currentFilterId++;
+    }
+
+    // Debounced so typing doesn't re-filter (and redraw the charts) on every keystroke.
+    const keywordTimers = new Map<number, ReturnType<typeof setTimeout>>();
+    function setKeyword(i: number, value: string) {
+        const fl = filters[i];
+        fl.keyword = value;
+        clearTimeout(keywordTimers.get(fl.id));
+        keywordTimers.set(fl.id, setTimeout(() => (fl.applied = value), 250));
     }
 
     function removeFilter(i: number) {
@@ -87,121 +101,97 @@
         const listItemId = selectedOption;
         const selectedListItem = items.find((i) => i.id == listItemId);
         sortState.sortReference = selectedListItem;
+        if (selectedListItem) onSelectReference?.(selectedListItem);
     }
 
     function resetSort() {
-        sortState = { sortType: undefined, sortTheme: undefined, sortReference: undefined };
+        clearSort();
     }
 
     // ---------- filtering ----------
 
-    /** min-max normalize all item values per field, once, per items change. */
-    const ranges = $derived.by(() => {
-        const r: Record<string, { lo: number; hi: number }> = {};
-        for (const f of fields) {
-            let lo = Infinity,
-                hi = -Infinity;
-            for (const it of items) {
-                // const v = it.values?[f.key];
-                // if (v === undefined) continue;
-                // lo = Math.min(lo, v);
-                // hi = Math.max(hi, v);
-            }
-            if (lo === Infinity) {
-                lo = 0;
-                hi = 1;
-            }
-            if (hi - lo < 1e-9) {
-                lo = 0;
-                hi = 1;
-            }
-            r[f.id] = { lo, hi };
-        }
-        return r;
+        // ---------- keyword index ----------
+    // Drop the OCR page markers, collapse whitespace, lowercase once so searches are cheap.
+    const cleanText = (t: string) => t.replace(/pgNbr=\d+/gi, " ").replace(/\s+/g, " ").trim().toLowerCase();
+
+    // document id → cleaned text. `documents` is filled in asynchronously by the parser,
+    // and this recomputes when it arrives.
+    const textByDocumentId = $derived.by(() => {
+        const m = new Map<string | number, string>();
+        for (const d of documents) m.set(d.id, cleanText(d.text ?? ""));
+        return m;
     });
 
-    const passes = $derived.by(() => {
+    // list item → text. A creator's text is the text of all its documents.
+    const textByItem = $derived.by(() => {
+        const m = new Map<string | number, string>();
+        for (const it of items) {
+            if ("documentIds" in (it as any)) {
+                const ids: (string | number)[] = (it as any).documentIds;
+                m.set(it.id, ids.map((id) => textByDocumentId.get(id) ?? "").join(" "));
+            } else {
+                m.set(it.id, textByDocumentId.get(it.id) ?? "");
+            }
+        }
+        return m;
+    });
+
+        // Which items pass every *complete* filter. A filter is complete once it has a
+    // theme, a threshold, and a direction; incomplete ones are ignored so the list
+    // doesn't change while you're still setting one up.
+        const passes = $derived.by(() => {
         const out = new Set<string | number>();
-        outer: for (const it of items) {
-            if (!filterActive || filters.length === 0) {
-                out.add(it.id);
-                continue;
-            }
-            for (const fl of filters) {
-                const v = 1;
-                // const v = it.values?[fl.field.key];
-                // if (v === undefined) continue outer; // missing value → fails
-                const rng = ranges[fl.id];
-                const norm = normalize(v, rng.lo, rng.hi);
-                const ok =
-                    fl.threshold !== undefined &&
-                    fl.direction !== undefined &&
-                    fl.direction === "above"
-                        ? norm >= fl.threshold
-                        : norm <= fl.threshold!;
-                if (!ok) continue outer;
-            }
-            out.add(it.id);
+
+        // theme filters count once they have a theme, a threshold, and a direction
+        const themeFilters = filterActive
+            ? filters.filter(
+                  (f) => f.type === "theme" && f.selectedOption !== undefined && f.threshold !== undefined && f.direction !== undefined,
+              )
+            : [];
+
+        // each keyword filter becomes a list of terms that must ALL appear
+        const keywordTerms = filterActive
+            ? filters
+                  .filter((f) => f.type === "keyword")
+                  .map((f) => f.applied.toLowerCase().split(/\s+/).filter(Boolean))
+                  .filter((terms) => terms.length > 0)
+            : [];
+
+        for (const it of items) {
+            const themesOk = themeFilters.every((fl) => {
+                const v = it.themeScores?.[Number(fl.selectedOption)];
+                if (v === undefined) return false;
+                return fl.direction === "above" ? v >= fl.threshold! : v <= fl.threshold!;
+            });
+            if (!themesOk) continue;
+
+            const text = keywordTerms.length > 0 ? (textByItem.get(it.id) ?? "") : "";
+            if (keywordTerms.every((terms) => terms.every((t) => text.includes(t)))) out.add(it.id);
         }
         return out;
     });
-
-    const visibleItems = $derived(items.filter((it) => passes.has(it.id)));
-    const checkedCount = $derived(items.filter((i) => i.checked).length);
 
     // Bar thickness in px: 1px per bar as requested
     const BAR_W = 4;
     const GAP = 0;
 
     const filtered = $derived(
-        items.filter((item) =>
-            item.name.toLowerCase().includes(filter.trim().toLowerCase()),
+        items.filter(
+            (item) =>
+                passes.has(item.id) &&
+                item.name.toLowerCase().includes(filter.trim().toLowerCase()),
         ),
     );
 
-    const filteredSorted = $derived.by(() => {
-        if (sortState.sortType == undefined) {
-            return filtered;
-        }
-
-        if (sortState.sortType == "theme") {
-            const sortStateIndex = sortState.sortTheme?.index;
-
-            if (sortStateIndex == undefined) {
-                return filtered;
-            }
-
-            $inspect(sortState);
-            return filtered.toSorted((filtered1, filtered2) => {
-                return filtered2.themeScores![sortStateIndex] - filtered1.themeScores![sortStateIndex];
-            });
-        }
-
-        // Sort state is reference
-        const cosineDistance = (x: number[], y: number[]) => {
-            if (x.length != y.length) {
-                return 0;
-            }
-            
-            const xMagnitude = x.reduce((m, n) => m + n);
-            const yMagnitude = y.reduce((m, n) => m + n);
-            const dot = (a: number[], b: number[]) => a.map((x, i) => a[i] * b[i]).reduce((m, n) => m + n);
-            return dot(x, y) / (xMagnitude * yMagnitude);
-        }
-        const referenceThemeScores = sortState.sortReference?.themeScores;
-
-        if (referenceThemeScores == undefined)
-        {
-            return filtered;
-        }
-
-        filtered.toSorted((filtered1, filtered2) => {
-            const f1Distance = cosineDistance(filtered1.themeScores!, referenceThemeScores);
-            const f2Distance = cosineDistance(filtered2.themeScores!, referenceThemeScores);
-
-            return f1Distance - f2Distance;
-        });
+        // Publish what the list is currently showing so other views can follow it.
+    $effect(() => {
+        filteredItems = filtered;
     });
+
+    // counts reflect what's currently shown (after search box + threshold filters)
+    const checkedCount = $derived(filtered.filter((i) => i.checked).length);
+
+    const filteredSorted = $derived(sortItems(filtered, sortState));
 
     function toggle(item: ListItem) {
         item.checked = !item.checked;
@@ -209,7 +199,7 @@
 
     function view(item: ListItem) {
         const h = 16;
-        const w = (item.themeScores?.length ?? 0) * (BAR_W + GAP);
+        const w = themes.length * (BAR_W + GAP);
         return { w, h };
     }
 
@@ -234,13 +224,13 @@
     >
             <button
                 class="seg-btn"
-                onclick={() => setSortState('reference')}
+                onclick={() => setSortState('reference', String(filtered[0]?.id ?? ''))}
             >
                 Sort by reference
             </button>
             <button
                 class="seg-btn"
-                onclick={() => setSortState('theme')}
+                onclick={() => setSortState('theme', String(themes[0]?.id ?? ''))}
             >
                 Sort by themes
             </button>
@@ -249,7 +239,7 @@
         <div class="filter-row">
             <select
                 class="field-select"
-                value={sortState.sortTheme}
+                value={sortState.sortTheme?.id}
                 onchange={(e) => setSortState('theme', e.currentTarget.value)}
                 aria-label="Sort field"
             >
@@ -268,7 +258,7 @@
         <div class="filter-row">
             <select
                 class="field-select"
-                value={sortState.sortTheme}
+                value={sortState.sortReference?.id}
                 onchange={(e) => setSortState('reference', e.currentTarget.value)}
                 aria-label="Sort field"
             >
@@ -286,99 +276,103 @@
     {/if}
 
     {#if filters.length === 0}            
-        <div
-            class="segment"
-            aria-label="Add filters"
-        >
-                <button
-                    class="seg-btn"
-                    onclick={addFilter}
-                >
-                    Filter by themes
-                </button>
-        </div>
+    <div class="segment" aria-label="Add filters">
+        <button class="seg-btn" onclick={() => addFilter("theme")}>Filter by themes</button>
+        <button class="seg-btn" onclick={() => addFilter("keyword")}>Filter by keyword</button>
+    </div>
     {:else}
     <div class="filters" class:disabled={!filterActive}>
-        {#each filters as fl, i (i)}
-            <div class="filter-row">
-                <select
+        {#each filters as fl, i (fl.id)}
+            {#if fl.type === "keyword"}
+                    <div class="filter-row">
+                        <input
+                            class="keyword-input"
+                            type="search"
+                            placeholder="Words in document text…"
+                            aria-label="Keyword filter"
+                            value={fl.keyword}
+                            oninput={(e) => setKeyword(i, e.currentTarget.value)}
+                        />
+                        <button
+                            class="remove"
+                            onclick={() => removeFilter(i)}
+                            aria-label="Remove filter"
+                            title="Remove filter">✕</button
+                        >
+                    </div>
+            {:else}
+                <div class="filter-row">
+                    <select
                     class="field-select"
-                    value={fl.id}
-                    onchange={(e) => setField(i, e.currentTarget.value)}
                     aria-label="Filter field"
+                    onchange={(e) => (fl.selectedOption = e.currentTarget.value)}
                 >
                     {#each fields as f (f.id)}
-                        <option value={f.index}>{f.themeName}</option>
+                        <option
+                            value={String(f.index)}
+                            selected={String(f.index) === fl.selectedOption}
+                        >{f.themeName}</option>
                     {/each}
                 </select>
 
-                <div
-                    class="segment"
-                    role="radiogroup"
-                    aria-label="Threshold"
-                >
-                    {#each THRESHOLDS as t (t)}
+                    <div
+                        class="segment"
+                        role="radiogroup"
+                        aria-label="Threshold"
+                    >
+                        {#each THRESHOLDS as t (t)}
+                            <button
+                                class="seg-btn"
+                                disabled={fl.selectedOption == undefined}
+                                class:active={fl.threshold === t}
+                                onclick={() => setThreshold(i, t)}
+                                aria-pressed={fl.threshold === t}
+                            >
+                                {t}
+                            </button>
+                        {/each}
+                    </div>
+                    <div class="and">and</div>
+                    <div
+                        class="segment"
+                        role="radiogroup"
+                        aria-label="Direction"
+                    >
                         <button
                             class="seg-btn"
-                            disabled={fl.selectedOption == undefined}
-                            class:active={fl.threshold === t}
-                            onclick={() => setThreshold(i, t)}
-                            aria-pressed={fl.threshold === t}
+                            disabled={fl.threshold === undefined}
+                            class:active={fl.direction === "below"}
+                            onclick={() => setDirection(i, "below")}
+                            aria-pressed={fl.direction === "below"}
+                            >Below</button
                         >
-                            {t}
-                        </button>
-                    {/each}
-                </div>
-                <div class="and">and</div>
-                <div
-                    class="segment"
-                    role="radiogroup"
-                    aria-label="Direction"
-                >
-                    <button
-                        class="seg-btn"
-                        disabled={fl.threshold === undefined}
-                        class:active={fl.direction === "below"}
-                        onclick={() => setDirection(i, "below")}
-                        aria-pressed={fl.direction === "below"}
-                        >Below</button
-                    >
-                    <button
-                        class="seg-btn"
-                        disabled={fl.threshold === undefined}
-                        class:active={fl.direction === "above"}
-                        onclick={() => setDirection(i, "above")}
-                        aria-pressed={fl.direction === "above"}
-                        >Above</button
-                    >
-                </div>
+                        <button
+                            class="seg-btn"
+                            disabled={fl.threshold === undefined}
+                            class:active={fl.direction === "above"}
+                            onclick={() => setDirection(i, "above")}
+                            aria-pressed={fl.direction === "above"}
+                            >Above</button
+                        >
+                    </div>
 
-                <button
-                    class="remove"
-                    onclick={() => removeFilter(i)}
-                    aria-label="Remove filter"
-                    title="Remove filter">✕</button
-                >
-            </div>
+                    <button
+                        class="remove"
+                        onclick={() => removeFilter(i)}
+                        aria-label="Remove filter"
+                        title="Remove filter">✕</button
+                    >
+                </div>
+            {/if}
         {/each}
 
         <div class="add-row">
-            <button
-                class="add"
-                onclick={addFilter}
-                aria-label="Add filter"
-                title="Add filter"
-            >
-                <svg
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2.5"
-                    stroke-linecap="round"
-                >
-                    <path d="M12 5v14M5 12h14" />
-                </svg>
-            </button>
+            <div class="add-row">
+                <div class="segment" aria-label="Add filter">
+                    <button class="seg-btn" onclick={() => addFilter("theme")}>+ Theme</button>
+                    <button class="seg-btn" onclick={() => addFilter("keyword")}>+ Keyword</button>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -395,7 +389,7 @@
     {/if}
 
     <footer>
-        {checkedCount}/{items.length} selected
+        {checkedCount}/{filtered.length} selected
     </footer>
 
     <div class="list-container">
@@ -429,16 +423,17 @@
                                 aria-label="activity trend"
                             >
                                 <svg width={view(item).w} height={view(item).h}>
-                                    {#each item.themeScores as v, i}
-                                        <rect
-                                            x={i * (BAR_W + GAP)}
-                                            y={barY(v, item.themeScores)}
-                                            width={BAR_W}
-                                            height={barH(v, item.themeScores)}
-                                            style:fill={themes[i] ? themeColor(themes[i].id) : 'var(--accent)'}
-                                        />
-                                    {/each}
-                                </svg>
+                                    {#each themes as theme, p}
+                                    {@const v = item.themeScores[theme.index] ?? 0}
+                                    <rect
+                                        x={p * (BAR_W + GAP)}
+                                        y={barY(v, item.themeScores)}
+                                        width={BAR_W}
+                                        height={barH(v, item.themeScores)}
+                                        style:fill={themeColor(theme.id)}
+                                    />
+                                {/each}
+                            </svg>
                             </span>
                         {/if}
                     </button>
@@ -724,6 +719,23 @@
         display: flex;
         justify-content: center;
         padding-top: 8px;
+    }
+
+    .keyword-input {
+        flex: 1 1 130px;
+        min-width: 0;
+        border: 1px solid #dcd8ee;
+        background: var(--bg);
+        border-radius: 8px;
+        padding: 2px 10px;
+        font: inherit;
+        font-size: 13px;
+        color: var(--text);
+    }
+
+    .keyword-input:focus {
+        outline: none;
+        border-color: var(--accent);
     }
 
     .filters:has(.hint) .add-row {
