@@ -39,7 +39,7 @@
     /** Number of iso-levels per theme. */
     levels = 5,
     /** Normalized score above which a document counts as "in" a theme. */
-    threshold = $bindable(0.5),
+    threshold = $bindable(0.75),
     /** World-px radius guaranteed around every above-threshold point. */
     //captureRadius = 10,
     //regionLevel = 0.5,
@@ -944,6 +944,7 @@ function selectSeries(key: string) {
 
 <div class="topo-wrap" style:width={`${size.width}px`} style:height={`${size.height}px`} >
   <div class="canvas-frame">
+  
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
     <svg
       bind:this={svgEl}

@@ -13,6 +13,8 @@
     second?: Snippet;
     showSecond?: bool;
     percentSplit?: number;
+    title1?: string;
+    title2?: string;
   }
 
   let { 
@@ -23,6 +25,8 @@
     second,
     showSecond = true,
     percentSplit = 50,
+    title1,
+    title2,
   }: Props = $props();
 
   class Panel {
@@ -133,8 +137,11 @@
 </script>
 
 <div class="split" bind:this={containerEl} data-orientation={orientation} >
-  <div class="pane" style="flex: {firstSize} 1 0%;" bind:clientHeight={panel1.height} bind:clientWidth={panel1.width}>
-    {@render first()}
+  <div class="pane" style="flex: {firstSize} 1 0%;">
+    {#if title1}<div class="pane-title">{title1}</div>{/if}
+    <div class="pane-body" bind:clientHeight={panel1.height} bind:clientWidth={panel1.width}>
+      {@render first()}
+    </div>
   </div>
   
   {#if showSecond}
@@ -150,8 +157,11 @@
     bind:this={divider}
   ></div>
 
-  <div class="pane" style="flex: {100 - firstSize} 1 0%;" bind:clientHeight={panel2.height} bind:clientWidth={panel2.width}>
-    {@render second?.()}
+    <div class="pane" style="flex: {100 - firstSize} 1 0%;">
+    {#if title2}<div class="pane-title">{title2}</div>{/if}
+    <div class="pane-body" bind:clientHeight={panel2.height} bind:clientWidth={panel2.width}>
+      {@render second?.()}
+    </div>
   </div>
   {/if}
 </div>
@@ -169,6 +179,26 @@
   .divider[data-orientation='vertical'] { cursor: row-resize; }
 
   .pane {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .pane-title {
+    flex: 0 0 auto;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+  }
+
+  .pane-body {
+    flex: 1 1 0;
+    min-height: 0; /* without this the body can't shrink below its content and overflows */
+    min-width: 0;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
   }

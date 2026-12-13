@@ -93,9 +93,9 @@
   style:width={`calc(100vw - ${2 * margin + 2}px)`}
   style:align-self='center'
 >
-  <SplitView orientation="horizontal" bind:size1={panelSizes[PANELS.LIST]} percentSplit={25} showSecond={true}>
+  <!-- outer split: list on the left -->
+<SplitView orientation="horizontal" title1={mode.selectableMode == 'creator' ? 'Creator Selector' : 'Document Selector'} bind:size1={panelSizes[PANELS.LIST]} percentSplit={25} showSecond={true}>
     {#snippet first()}
-    <h3>Document Selector</h3>
       <List
         bind:items={listItems}
       />
@@ -103,9 +103,9 @@
     {#snippet second()}
       <SplitView orientation="horizontal" showSecond={selectedItem !== undefined}>
         {#snippet first()}
-          <SplitView orientation="vertical" bind:size1={panelSizes[PANELS.SCATTER_PLOT]} bind:size2={panelSizes[PANELS.PARALLEL_COORDINATED]}>
+          <!-- scatter on top, bar charts below -->
+          <SplitView orientation="vertical" title1="Document Map" title2="Document-level Theme Scores" bind:size1={panelSizes[PANELS.SCATTER_PLOT]} bind:size2={panelSizes[PANELS.PARALLEL_COORDINATED]}>
             {#snippet first()}
-            <h3>Document Map</h3>
               <ShadedContourScatterPlot 
                 bind:size={panelSizes[PANELS.SCATTER_PLOT]}
                 onSelectItem={onSelectItem}
@@ -119,7 +119,6 @@
               />
             {/snippet}
             {#snippet second()}
-            <h3>Document-level Theme Scores</h3>
               <ThemeComparisonChart
                 checkedGroups={listItems.filter((l) => l.checked).length == 0 ? listItems : listItems.filter((l) => l.checked)}
                 size={panelSizes[PANELS.PARALLEL_COORDINATED]}
@@ -135,9 +134,9 @@
         {/snippet}
         {#snippet second()}
         {#if selectedItem}
-            <SplitView orientation="vertical" percentSplit={20} bind:size1={panelSizes[PANELS.SMALL_MULTIPLE]} bind:size2={panelSizes[PANELS.READER]}>
+            <!-- small multiples on top, reader below -->
+            <SplitView orientation="vertical" title1="Snippet-level Theme Scores" title2="Document Reader" percentSplit={20} bind:size1={panelSizes[PANELS.SMALL_MULTIPLE]} bind:size2={panelSizes[PANELS.READER]}>
               {#snippet first()}
-              <h3>Snippet-level Theme Scores</h3>
                 <ThemeSmallMultiples
                   bind:size={panelSizes[PANELS.SMALL_MULTIPLE]}
                   {selectedItem}
