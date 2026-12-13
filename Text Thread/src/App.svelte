@@ -87,7 +87,6 @@
   }
 </script>
 
-<ModeButton/>
 <Spacer height={`${margin}px`}/>
 <section
   style:height={`calc(100vh - ${2 * margin + 2}px)`}

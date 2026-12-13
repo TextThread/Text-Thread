@@ -5,6 +5,7 @@
   import type { Theme, SelectableBase } from '../types'
   import { themes, mode } from '../state-data.svelte'
   import InfoPanel from './InfoPanel.svelte'
+  import { themeColor } from './theme-colors';
 
   interface Props {
     checkedGroups?: SelectableBase[];
@@ -176,7 +177,7 @@ const hasBar = (item?: SelectableBase) =>
             .attr('class', 'col')
             // .attr('x', (_, i) => xScale(i))
             .attr('width', xScale.bandwidth())
-            .attr('fill', 'var(--accent)')
+            .attr('fill', themeColor(themes[ti].id))
             .on('mouseenter.focus', (_, i) => focusDoc(i))
             .on('mouseleave.focus', clear),
         (update) => update, // handled below
@@ -331,9 +332,9 @@ const hasBar = (item?: SelectableBase) =>
     position: absolute;
     top: 0;
     bottom: 0;
-    background: rgba(109, 74, 255, 0.15);
-    border-left: 1px solid #6d4aff;
-    border-right: 1px solid #6d4aff;
+    background: rgba(16, 15, 19, 0.15);
+    border-left: 1px solid #535353;
+    border-right: 1px solid #535353;
     cursor: grab;
   }
 

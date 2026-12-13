@@ -1,6 +1,7 @@
 <script lang="ts">
     import type { Theme, ListItem } from "../types";
     import { themes, mode } from '../state-data.svelte'
+    import { themeColor } from './theme-colors';
 
     interface Props {
         items?: ListItem[];
@@ -434,6 +435,7 @@
                                             y={barY(v, item.themeScores)}
                                             width={BAR_W}
                                             height={barH(v, item.themeScores)}
+                                            style:fill={themes[i] ? themeColor(themes[i].id) : 'var(--accent)'}
                                         />
                                     {/each}
                                 </svg>
@@ -571,16 +573,6 @@
         margin-left: auto;
         flex-shrink: 0;
         opacity: 0.85;
-    }
-
-    .row.checked .spark rect {
-        filter: brightness(80%);
-        fill: var(--accent);
-    }
-
-    .spark rect {
-        fill: var(--accent);
-        shape-rendering: crispEdges;
     }
 
     .empty {

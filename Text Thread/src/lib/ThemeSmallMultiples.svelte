@@ -4,6 +4,7 @@
     import type { Theme, Snippet, Size, SelectableBase, Scored } from '../types'
     import { documents, themes, snippets, mode } from "../state-data.svelte";
     import InfoPanel from './InfoPanel.svelte'
+    import { themeColor } from './theme-colors';
 
     interface PointMark {
       x: number;
@@ -157,7 +158,7 @@
   
       <svg width={size.width} height={size.height} role="img" aria-label="Theme scores per snippet">
       {#each rows as row (row.theme.id)}
-      <g class="multiple-graph">
+      <g class="multiple-graph" style:--theme-color={themeColor(row.theme.id)}>
           <!-- row separator (shared grid line between multiples) -->
           {#if row.t > 0}
               <line
@@ -268,13 +269,13 @@
   
     .line {
       fill: none;
-      stroke: var(--accent);
+      stroke: var(--theme-color, var(--accent));
       stroke-width: 1.75;
       stroke-linejoin: round;
     }
   
     .dot {
-      fill: var(--accent);
+      fill: var(--theme-color, var(--accent));
       stroke: #fff;
       stroke-width: 1.5;
       cursor: pointer;
