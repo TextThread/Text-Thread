@@ -993,7 +993,7 @@ function selectSeries(key: string) {
           <circle
             cx={docPix[i]?.[0]}
             cy={docPix[i]?.[1]}
-            r={hoverIdx === i || item.id === selectedId ? pointRadius + 2 / view.k : pointRadius / view.k}
+            r={hoverIdx === i || item.id === selectedId ? pointRadius * 1.5 / view.k : pointRadius / view.k}
             stroke={hoverIdx === i || item.id === selectedId ? pointColor: ''}
             stroke-width={2.5 / view.k}
             fill={hoverIdx === i || item.id === selectedId ? "white" : pointColor}
@@ -1013,7 +1013,7 @@ function selectSeries(key: string) {
             <circle
               cx={docPix[hi][0]}
               cy={docPix[hi][1]}
-              r={(pointRadius + 2) / view.k}
+              r={(pointRadius * 1.5) / view.k}
               fill=white
               stroke="#2b2740"
               stroke-width={2.5 / view.k}
