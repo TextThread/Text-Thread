@@ -6,13 +6,14 @@
     emptyTitle: string;
     emptyHint: string;
     headerText: string;
+    layout?: 'stack' | 'compact';
   }
 
-  let { item, emptyTitle, emptyHint, headerText }: Props = $props();
+  let { item, emptyTitle, emptyHint, headerText, layout = 'stack' }: Props = $props();
 </script>
 
   <!-- detail panel -->
-<aside class="detail">
+<aside class="detail" class:compact={layout === 'compact'}>
     <div class="detail-heading">{headerText}</div>
 
     {#if item !== undefined}
@@ -72,6 +73,27 @@
   .line .val { font-variant-numeric: tabular-nums; font-weight: 600; }
 
   .hint { color: var(--text); font-size: 13px; }
+
+    /* compact: fills a short, wide pane; theme scores flow in rows and the box scrolls if needed */
+    .detail.compact {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: auto;
+    box-sizing: border-box;
+    padding: 8px 14px;
+    border-radius: 0;
+    border: none;
+  }
+
+  .detail.compact .detail-heading { margin-bottom: 2px; }
+  .detail.compact .detail-title { margin-bottom: 6px; min-height: 0; }
+  .detail.compact .lines {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 2px 18px;
+  }
+  .detail.compact .line { grid-template-columns: auto auto; padding: 2px 4px; }
 
   @media (max-width: 700px) {
     .wrap { grid-template-columns: 1fr; }

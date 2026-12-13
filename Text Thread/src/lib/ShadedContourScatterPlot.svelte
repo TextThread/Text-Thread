@@ -1089,23 +1089,7 @@ function selectSeries(key: string) {
 
   
 
-  {#if hoverIdx !== null && selectableItems[hoverIdx] && mouse}
-    {@const item = selectableItems[hoverIdx]}
-    <div
-      class="tooltip"
-      style="left:{clamp(mouse.x + 12, 4, size.width - 170)}px; top:{Math.max(mouse.y - 10, 4)}px"
-    >
-      <strong>{item.name}</strong>
-      {#if 'date' in item}
-      <div class="meta">{fmtDate(item.date)}</div>
-      {/if}
-      {#each themes as t, a}
-        {#if item.themeScores[t.index] !== undefined}
-          <div><span style="color:{series[a]?.color}">●</span> {t.themeName}: {fmtScore(item.themeScores[t.index])}</div>
-        {/if}
-      {/each}
-    </div>
-  {:else if hoverTheme !== null && themes[hoverTheme] && mouse}
+  {#if hoverTheme !== null && themes[hoverTheme] && mouse}
     <div
       class="tooltip"
       style="left:{clamp(mouse.x + 12, 4, size.width - 170)}px; top:{Math.max(mouse.y - 10, 4)}px"

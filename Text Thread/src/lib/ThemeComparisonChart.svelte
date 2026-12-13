@@ -4,7 +4,6 @@
   import { max } from 'd3-array';
   import type { Theme, SelectableBase } from '../types'
   import { themes, mode } from '../state-data.svelte'
-  import InfoPanel from './InfoPanel.svelte'
   import { themeColor } from './theme-colors';
 
   interface Props {
@@ -253,20 +252,12 @@ const hasBar = (item?: SelectableBase) =>
       {/each}
     </div>
   </div>
-
-  <InfoPanel
-    item={hovered ?? selectedItem}
-    emptyTitle={'Hover a bar…'}
-    emptyHint={'Hovering a bar highlights that document and shows the scores here. Selecting it makes the information stay.'}
-    headerText={'Document Detail'}
-  />
-
 </div>
 
 <style>
   .wrap {
     display: grid;
-    grid-template-columns: 1fr 320px;
+    grid-template-columns: 1fr;
     gap: 5px;
     align-items: start;
   }

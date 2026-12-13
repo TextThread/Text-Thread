@@ -9,6 +9,7 @@
   import List from './lib/List.svelte'
   import { creators, documents, mode } from './state-data.svelte'
   import ShadedContourScatterPlot from './lib/ShadedContourScatterPlot.svelte'
+  import InfoPanel from './lib/InfoPanel.svelte'
   import ModeButton from './lib/ModeButton.svelte';
 
   const PANELS = {
@@ -50,7 +51,9 @@
     return listItems.find((l) => mode.selectableMode == 'creator' ? l.id == selectedCreatorId : l.id == selectedDocumentId);
   });
   let hoveredItem = $state<SelectableBase | undefined>(undefined);
-  let hoveredBarItem = $state<SelectableBase | undefined>(undefined);  
+  let hoveredBarItem = $state<SelectableBase | undefined>(undefined);
+  // bar hover > scatter hover > selection, same priority the chart used
+  let detailItem = $derived(hoveredBarItem ?? hoveredItem ?? selectedItem);    
   let lassoItems = $state<SelectableBase[]>([]);
 
   // ids differ between creators and documents, so drop the lasso when the mode flips
@@ -104,33 +107,46 @@
       <SplitView orientation="horizontal" showSecond={selectedItem !== undefined}>
         {#snippet first()}
           <!-- scatter on top, bar charts below -->
-          <SplitView orientation="vertical" title1="Document Map" title2="Document-level Theme Scores" bind:size1={panelSizes[PANELS.SCATTER_PLOT]} bind:size2={panelSizes[PANELS.PARALLEL_COORDINATED]}>
+          <SplitView orientation="vertical" percentSplit={10}>
             {#snippet first()}
-              <ShadedContourScatterPlot 
-                bind:size={panelSizes[PANELS.SCATTER_PLOT]}
-                onSelectItem={onSelectItem}
-                onHoverItem={(item) => { console.log('2 app:', item?.id); hoveredItem = item; }}
-                selectableItems={listItems.filter((l) => l.checked).length == 0 ? listItems : listItems.filter((l) => l.checked)}
-                highlightedItem={hoveredBarItem}
-                {selectedItem}
-                onLassoSelect={(items) => (lassoItems = items)}
-                {lassoItems}
-                            
+              <InfoPanel
+                layout="compact"
+                item={detailItem}
+                emptyTitle={'Hover a point or bar…'}
+                emptyHint={'Hovering shows a document\'s scores here. Selecting it pins that info and opens the document view.'}
+                headerText={'Document Detail'}
               />
             {/snippet}
             {#snippet second()}
-              <ThemeComparisonChart
-                checkedGroups={listItems.filter((l) => l.checked).length == 0 ? listItems : listItems.filter((l) => l.checked)}
-                size={panelSizes[PANELS.PARALLEL_COORDINATED]}
-                onHoverBar={(item) => (hoveredBarItem = item)}
-                onBrushSelect={(items) => (lassoItems = items)}  
-                {onSelectItem}
-                {selectedItem}
-                {hoveredItem}
-                {lassoItems}
-              />
-            {/snippet}
-          </SplitView>
+            <SplitView orientation="vertical" title1="Document Map" title2="Document-level Theme Scores" bind:size1={panelSizes[PANELS.SCATTER_PLOT]} bind:size2={panelSizes[PANELS.PARALLEL_COORDINATED]}>
+              {#snippet first()}
+                <ShadedContourScatterPlot 
+                  bind:size={panelSizes[PANELS.SCATTER_PLOT]}
+                  onSelectItem={onSelectItem}
+                  onHoverItem={(item) => { console.log('2 app:', item?.id); hoveredItem = item; }}
+                  selectableItems={listItems.filter((l) => l.checked).length == 0 ? listItems : listItems.filter((l) => l.checked)}
+                  highlightedItem={hoveredBarItem}
+                  {selectedItem}
+                  onLassoSelect={(items) => (lassoItems = items)}
+                  {lassoItems}
+                              
+                />
+              {/snippet}
+              {#snippet second()}
+                <ThemeComparisonChart
+                  checkedGroups={listItems.filter((l) => l.checked).length == 0 ? listItems : listItems.filter((l) => l.checked)}
+                  size={panelSizes[PANELS.PARALLEL_COORDINATED]}
+                  onHoverBar={(item) => (hoveredBarItem = item)}
+                  onBrushSelect={(items) => (lassoItems = items)}  
+                  {onSelectItem}
+                  {selectedItem}
+                  {hoveredItem}
+                  {lassoItems}
+                />
+              {/snippet}
+            </SplitView>
+          {/snippet}
+        </SplitView>
         {/snippet}
         {#snippet second()}
         {#if selectedItem}
