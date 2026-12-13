@@ -51,6 +51,13 @@
   });
   let hoveredItem = $state<SelectableBase | undefined>(undefined);
   let hoveredBarItem = $state<SelectableBase | undefined>(undefined);  
+  let lassoItems = $state<SelectableBase[]>([]);
+
+  // ids differ between creators and documents, so drop the lasso when the mode flips
+  $effect(() => {
+    mode.selectableMode;
+    lassoItems = [];
+  });
 
   $inspect(pdfLink);
 
@@ -105,6 +112,8 @@
                 selectableItems={listItems.filter((l) => l.checked).length == 0 ? listItems : listItems.filter((l) => l.checked)}
                 highlightedItem={hoveredBarItem}
                 {selectedItem}
+                onLassoSelect={(items) => (lassoItems = items)}
+                {lassoItems}
                             
               />
             {/snippet}
@@ -116,6 +125,7 @@
                 {onSelectItem}
                 {selectedItem}
                 {hoveredItem}
+                {lassoItems}
               />
             {/snippet}
           </SplitView>

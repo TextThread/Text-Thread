@@ -13,9 +13,10 @@
     selectedItem?: SelectableBase;
     hoveredItem?: SelectableBase;
     onHoverBar?: (item: SelectableBase | undefined) => void;
+    lassoItems?: SelectableBase[];
   }
   
-  let { checkedGroups = [], onSelectItem, selectedItem, hoveredItem, onHoverBar }: Props = $props();
+  let { checkedGroups = [], onSelectItem, selectedItem, hoveredItem, onHoverBar, lassoItems = [] }: Props = $props();
   let maxScore = 1;
 
   const PLOT_HEIGHT = 50;
@@ -33,10 +34,16 @@
 const hasBar = (item?: SelectableBase) =>
   item !== undefined && checkedGroups.some((g) => g.id === item.id);
 
-// priority: hovered bar > hovered scatter point > selected item
-let focusedItem: SelectableBase | undefined = $derived(
-  [hovered, hoveredItem, selectedItem].find(hasBar)
-);
+  // A hover (bar or scatter point) overrides everything with a single item;
+  // otherwise emphasize the lasso set plus the selected item (if it has a bar).
+  let focusedIds: Set<string | number> | undefined = $derived.by(() => {
+    const transient = [hovered, hoveredItem].find(hasBar);
+    if (transient) return new Set([transient.id]);
+
+    const ids = new Set<string | number>(lassoItems.filter(hasBar).map((i) => i.id));
+    if (hasBar(selectedItem)) ids.add(selectedItem!.id);
+    return ids.size > 0 ? ids : undefined;
+  });
 
   function focusDoc(item: SelectableBase) {
     hovered = item;
@@ -114,18 +121,16 @@ let focusedItem: SelectableBase | undefined = $derived(
       .on('blur.a11y', clear);
   }
 
-  /** dim all bars except the hovered document's, in every chart */
+  /** dim every bar not in the focused set, in every chart */
   $effect(() => {
-    const hoveredItem = focusedItem; // track hover + selection state
+    const ids = focusedIds;
+    const els = svgEls;
     checkedGroups; // re-apply after bars are redrawn
-    const els = svgEls; // ...and the chart elements
     els.forEach((el) => {
       if (!el) return;
-      const svg = select(el);
-      svg.selectAll('rect')
-        .style('opacity', (item) =>
-          hoveredItem === undefined || item.id === hoveredItem.id ? 1 : 0.25
-        );
+      select(el)
+        .selectAll('rect')
+        .style('opacity', (item: any) => (!ids || ids.has(item.id) ? 1 : 0.25));
     });
   });
 
