@@ -1023,7 +1023,7 @@ function selectSeries(key: string) {
         {/if}
 
         <!-- THEME NODES (add this) -->
-        {#each themes as t, a}
+<!--         {#each themes as t, a}
           {#if themePix[a]}
           <g transform="translate({themePix[a][0]},{themePix[a][1]})" opacity={isVisible(t.id) ? 1 : 0.3}>
               <circle
@@ -1044,7 +1044,7 @@ function selectSeries(key: string) {
           {/if}
         {/each}
 
-      </g>
+      </g> -->
       {#if lasso && lasso.length > 1}
         <polygon
           points={lasso.map((p) => p.join(',')).join(' ')}
