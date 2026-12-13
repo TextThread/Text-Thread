@@ -19,10 +19,10 @@
     {#if item !== undefined}
         <div class="detail-title">{item.name}</div>
         <div class="lines">
-        {#each themes as theme, ti}
+        {#each themes as theme}
             <div class="line" class:hot={item === undefined}>
             <span>{theme.themeName}</span>
-            <span class="val">{Math.round(item.themeScores?.[ti] * 100) / 100 ?? 0}</span>
+            <span class="val">{Math.round(item.themeScores?.[theme.index] * 100) / 100 ?? 0}</span>
             </div>
         {/each}
         </div>

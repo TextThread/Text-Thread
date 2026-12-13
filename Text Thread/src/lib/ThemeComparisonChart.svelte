@@ -5,6 +5,7 @@
   import type { Theme, SelectableBase } from '../types'
   import { themes, mode } from '../state-data.svelte'
   import { themeColor } from './theme-colors';
+  import { sortState, toggleThemeSort, sortItems } from './sort-state.svelte';
 
   interface Props {
     checkedGroups?: SelectableBase[];
@@ -19,16 +20,8 @@
   
   let { checkedGroups: unsortedGroups = [], onSelectItem, selectedItem, hoveredItem, onHoverBar, lassoItems = [], onBrushSelect }: Props = $props();
     // Index of the theme to sort by; null = keep the order the list gave us.
-  let sortTheme: number | null = $state(null);
-
-  // Declared under the old name so every existing use below picks up the sorted order.
-  const checkedGroups = $derived.by(() => {
-    const ti = sortTheme;
-    if (ti === null) return unsortedGroups;
-    return [...unsortedGroups].sort(
-      (a, b) => (b.themeScores?.[ti] ?? 0) - (a.themeScores?.[ti] ?? 0) // descending
-    );
-  });
+  // Same ordering the list uses, so the bars and the list always agree.
+  const checkedGroups = $derived(sortItems(unsortedGroups, sortState));
 
   
   let maxScore = 1;
@@ -165,7 +158,7 @@ const hasBar = (item?: SelectableBase) =>
   function drawChart(svgEl, ti) {
     const nBars = checkedGroups.length;
     if (nBars === 0) return;
-
+    const si = themes[ti].index; // score slot for this theme; not necessarily its position in `themes`
     // shared scales — bars fill the full width of each chart
     const width = 1 * nBars; // viewBox units, stretched to container
     const xScale = scaleBand()
@@ -197,12 +190,12 @@ const hasBar = (item?: SelectableBase) =>
       )
       .attr('x', (_, i) => xScale(i))
       .attr('width', xScale.bandwidth())
-      .attr('y', (checked) => yScale(checked.themeScores?.[ti] ?? 0))
-      .attr('height', (checked) => PLOT_HEIGHT - yScale(checked.themeScores?.[ti] ?? 0))
+      .attr('y', (checked) => yScale(checked.themeScores?.[si] ?? 0))
+      .attr('height', (checked) => PLOT_HEIGHT - yScale(checked.themeScores?.[si] ?? 0))
       .attr('tabindex', 0)
       .attr('role', 'img')
       .attr('aria-label', (checked) =>
-        `${checked.name}: ${checked.themeScores?.[ti] ?? 0} out of ${maxScore} on ${themes[ti].themeName}`
+        `${checked.name}: ${checked.themeScores?.[si] ?? 0} out of ${maxScore} on ${themes[ti].themeName}`
       )
       .on('focus.a11y', function (_, i) {
         this.scrollIntoView?.({ block: 'nearest' });
@@ -233,9 +226,9 @@ const hasBar = (item?: SelectableBase) =>
       <div class="chart-row">
         <button
           class="chart-title sort-label"
-          class:active={sortTheme === ti}
+          class:active={sortState.sortType === 'theme' && sortState.sortTheme?.id === theme.id}
           title="Sort by {theme.themeName} (click again to reset)"
-          onclick={() => (sortTheme = sortTheme === ti ? null : ti)}
+          onclick={() => toggleThemeSort(theme)}
         >{theme.themeName}</button>
           <!-- svelte-ignore a11y_no_static_element_interactions -->
                   <!-- svelte-ignore a11y_no_static_element_interactions -->

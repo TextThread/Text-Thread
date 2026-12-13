@@ -2,6 +2,7 @@
     import type { Theme, ListItem } from "../types";
     import { themes, mode } from '../state-data.svelte'
     import { themeColor } from './theme-colors';
+    import { sortState, clearSort, sortItems } from './sort-state.svelte';
 
     interface Props {
         items?: ListItem[];
@@ -13,12 +14,6 @@
         selectedOption: string | undefined;
         threshold: number | undefined; // one of 0, 0.25, 0.5, 0.75, 1
         direction: "above" | "below" | undefined;
-    }
-
-    interface SortState {
-        sortType: "reference" | "theme" | undefined;
-        sortReference: ListItem | undefined;
-        sortTheme: Theme | undefined;
     }
 
     const THRESHOLDS = [0, 0.25, 0.5, 0.75, 1];
@@ -38,8 +33,7 @@
     let filterActive = $state(true);
     let currentFilterId = $state(0);
     let nextFilterId = $derived(currentFilterId+1);
-    let sortState: SortState = $state({ sortType: undefined, sortReference: undefined, sortTheme: undefined });
-
+    
     function addFilter() {
         const field = themes[0];
         if (!field) return;
@@ -90,7 +84,7 @@
     }
 
     function resetSort() {
-        sortState = { sortType: undefined, sortTheme: undefined, sortReference: undefined };
+        clearSort();
     }
 
     // ---------- filtering ----------
@@ -159,49 +153,7 @@
         ),
     );
 
-    const filteredSorted = $derived.by(() => {
-        if (sortState.sortType == undefined) {
-            return filtered;
-        }
-
-        if (sortState.sortType == "theme") {
-            const sortStateIndex = sortState.sortTheme?.index;
-
-            if (sortStateIndex == undefined) {
-                return filtered;
-            }
-
-            $inspect(sortState);
-            return filtered.toSorted((filtered1, filtered2) => {
-                return filtered2.themeScores![sortStateIndex] - filtered1.themeScores![sortStateIndex];
-            });
-        }
-
-        // Sort state is reference
-        const cosineDistance = (x: number[], y: number[]) => {
-            if (x.length != y.length) {
-                return 0;
-            }
-            
-            const xMagnitude = x.reduce((m, n) => m + n);
-            const yMagnitude = y.reduce((m, n) => m + n);
-            const dot = (a: number[], b: number[]) => a.map((x, i) => a[i] * b[i]).reduce((m, n) => m + n);
-            return dot(x, y) / (xMagnitude * yMagnitude);
-        }
-        const referenceThemeScores = sortState.sortReference?.themeScores;
-
-        if (referenceThemeScores == undefined)
-        {
-            return filtered;
-        }
-
-        filtered.toSorted((filtered1, filtered2) => {
-            const f1Distance = cosineDistance(filtered1.themeScores!, referenceThemeScores);
-            const f2Distance = cosineDistance(filtered2.themeScores!, referenceThemeScores);
-
-            return f1Distance - f2Distance;
-        });
-    });
+    const filteredSorted = $derived(sortItems(filtered, sortState));
 
     function toggle(item: ListItem) {
         item.checked = !item.checked;
@@ -209,7 +161,7 @@
 
     function view(item: ListItem) {
         const h = 16;
-        const w = (item.themeScores?.length ?? 0) * (BAR_W + GAP);
+        const w = themes.length * (BAR_W + GAP);
         return { w, h };
     }
 
@@ -234,13 +186,13 @@
     >
             <button
                 class="seg-btn"
-                onclick={() => setSortState('reference')}
+                onclick={() => setSortState('reference', String(filtered[0]?.id ?? ''))}
             >
                 Sort by reference
             </button>
             <button
                 class="seg-btn"
-                onclick={() => setSortState('theme')}
+                onclick={() => setSortState('theme', String(themes[0]?.id ?? ''))}
             >
                 Sort by themes
             </button>
@@ -249,7 +201,7 @@
         <div class="filter-row">
             <select
                 class="field-select"
-                value={sortState.sortTheme}
+                value={sortState.sortTheme?.id}
                 onchange={(e) => setSortState('theme', e.currentTarget.value)}
                 aria-label="Sort field"
             >
@@ -268,7 +220,7 @@
         <div class="filter-row">
             <select
                 class="field-select"
-                value={sortState.sortTheme}
+                value={sortState.sortReference?.id}
                 onchange={(e) => setSortState('reference', e.currentTarget.value)}
                 aria-label="Sort field"
             >
@@ -429,16 +381,17 @@
                                 aria-label="activity trend"
                             >
                                 <svg width={view(item).w} height={view(item).h}>
-                                    {#each item.themeScores as v, i}
-                                        <rect
-                                            x={i * (BAR_W + GAP)}
-                                            y={barY(v, item.themeScores)}
-                                            width={BAR_W}
-                                            height={barH(v, item.themeScores)}
-                                            style:fill={themes[i] ? themeColor(themes[i].id) : 'var(--accent)'}
-                                        />
-                                    {/each}
-                                </svg>
+                                    {#each themes as theme, p}
+                                    {@const v = item.themeScores[theme.index] ?? 0}
+                                    <rect
+                                        x={p * (BAR_W + GAP)}
+                                        y={barY(v, item.themeScores)}
+                                        width={BAR_W}
+                                        height={barH(v, item.themeScores)}
+                                        style:fill={themeColor(theme.id)}
+                                    />
+                                {/each}
+                            </svg>
                             </span>
                         {/if}
                     </button>
