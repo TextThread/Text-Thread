@@ -121,7 +121,8 @@
               <ThemeComparisonChart
                 checkedGroups={listItems.filter((l) => l.checked).length == 0 ? listItems : listItems.filter((l) => l.checked)}
                 size={panelSizes[PANELS.PARALLEL_COORDINATED]}
-                onHoverBar={(item) => (hoveredBarItem = item)}  
+                onHoverBar={(item) => (hoveredBarItem = item)}
+                onBrushSelect={(items) => (lassoItems = items)}  
                 {onSelectItem}
                 {selectedItem}
                 {hoveredItem}
