@@ -19,7 +19,7 @@
   import { geoPath } from 'd3-geo';
   import { zoom as d3zoom, zoomIdentity, type ZoomBehavior } from 'd3-zoom';
   import { select } from 'd3-selection';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import type { Size, ListItem } from '../types';
   import { themes } from '../state-data.svelte'
   import { themeColor } from './theme-colors';
@@ -483,10 +483,6 @@ function selectSeries(key: string) {
     zb = d3zoom<SVGSVGElement, unknown>()
       .filter((e: any) => (e.type === 'wheel' || !e.shiftKey) && (!e.ctrlKey || e.type === 'wheel') && !e.button)
       .scaleExtent([1, maxZoom])
-      .translateExtent([
-        [0, 0],
-        [size.width, size.height],
-      ])
       .on('zoom', (e: any) => {
         const t = e.transform;
         view = { k: t.k, x: t.x, y: t.y };
@@ -508,6 +504,19 @@ function selectSeries(key: string) {
     });
     
     return () => sel.on('.zoom', null);
+  });
+
+    // Keep d3-zoom's viewport and pan limits in sync with the pane's current size.
+    $effect(() => {
+    if (!zb || !svgEl) return;
+    const w = size.width;
+    const h = size.height;
+    zb.extent([[0, 0], [w, h]]).translateExtent([[0, 0], [w, h]]);
+
+    // re-clamp the current view to the new bounds; untrack so this doesn't re-trigger itself
+    untrack(() => {
+      select(svgEl!).call(zb!.transform, zoomIdentity.translate(view.x, view.y).scale(view.k));
+    });
   });
 
   function zoomBy(factor: number) {
@@ -960,8 +969,6 @@ function selectSeries(key: string) {
       bind:this={svgEl}
       style:width={`${size.width}px`}
       style:height={`${size.height}px`}
-      
-      viewBox="0 0 auto auto"
       role="img"
       aria-label="Zoomable value-shaded topographic item map"
       onmousemove={onMove}
