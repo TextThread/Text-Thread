@@ -993,7 +993,7 @@ function selectSeries(key: string) {
           <circle
             cx={docPix[i]?.[0]}
             cy={docPix[i]?.[1]}
-            r={hoverIdx === i || item.id === selectedId ? pointRadius + 2 / view.k : pointRadius / view.k}
+            r={hoverIdx === i || item.id === selectedId ? pointRadius * 1.5 / view.k : pointRadius / view.k}
             stroke={hoverIdx === i || item.id === selectedId ? pointColor: ''}
             stroke-width={2.5 / view.k}
             fill={hoverIdx === i || item.id === selectedId ? "white" : pointColor}
@@ -1013,7 +1013,7 @@ function selectSeries(key: string) {
             <circle
               cx={docPix[hi][0]}
               cy={docPix[hi][1]}
-              r={(pointRadius + 2) / view.k}
+              r={(pointRadius * 1.5) / view.k}
               fill=white
               stroke="#2b2740"
               stroke-width={2.5 / view.k}
@@ -1023,7 +1023,7 @@ function selectSeries(key: string) {
         {/if}
 
         <!-- THEME NODES (add this) -->
-        {#each themes as t, a}
+<!--         {#each themes as t, a}
           {#if themePix[a]}
           <g transform="translate({themePix[a][0]},{themePix[a][1]})" opacity={isVisible(t.id) ? 1 : 0.3}>
               <circle
@@ -1044,7 +1044,7 @@ function selectSeries(key: string) {
           {/if}
         {/each}
 
-      </g>
+      </g> -->
       {#if lasso && lasso.length > 1}
         <polygon
           points={lasso.map((p) => p.join(',')).join(' ')}
