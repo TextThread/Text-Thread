@@ -33,7 +33,7 @@
   let selectedDocumentId = $state<string | number | undefined>(undefined);
   let snippetCount = $state(0);
   
-    let filteredItems = $state<ListItem[]>([]);
+  let filteredItems = $state<ListItem[]>([]);
 
   // Checked documents among those the list currently shows; if none are checked,
   // everything the list shows.
