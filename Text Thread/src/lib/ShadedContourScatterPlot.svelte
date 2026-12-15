@@ -35,7 +35,7 @@
     /** Minimum grid cell allowed after zoom refinement. */
     minCell = 0.8,
     /** Base kernel sigma as a fraction of min(width, height). */
-    bandwidth = 0.09,
+    bandwidth = 0.04,
     /** Number of iso-levels per theme. */
     levels = 5,
     /** Normalized score above which a document counts as "in" a theme. */
@@ -44,11 +44,11 @@
     //captureRadius = 10,
     //regionLevel = 0.5,
     /** Kernel mass (in "points' worth") required before a cell is trusted; paper's ε. */
-    minSupport = 0.5,
+    minSupport = 0.6,
     /** Adapt kernel size to local item density (AKDE-flavored). */
     adaptive = true,
     /** Opacity of each iso-band; bands blend with mix-blend-mode: multiply. */
-    bandOpacity = 0.7,
+    bandOpacity = .5,
     showStrokes = true,
     /** MDS update schedule (paper §4.1.1): 'M' all at once, 'VF' themes first, 'DF' docs first. */
     schedule = 'M',
@@ -104,6 +104,9 @@
   // ---------- math helpers ----------
 
   const DARK_TARGET = [18, 16, 28];
+    // Fixed score domain for contour bins (theme scores run 0–1).
+  const SCORE_MIN = 0;
+  const SCORE_MAX = 1;
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
   function shade(hex: string, t: number): string {
@@ -113,6 +116,27 @@
     const b = parseInt(h.slice(4, 6), 16);
     const mix = (c: number, i: number) => Math.round(c + (DARK_TARGET[i] - c) * t);
     return `rgb(${mix(r, 0)},${mix(g, 1)},${mix(b, 2)})`;
+  }
+
+    // Opaque color for a fixed score bin. f: 0 = lowest bin (light tint), 1 = highest bin (darkest).
+    // Opaque color for a fixed score bin. The second-highest bin shows the exact theme
+  // color; the top bin is a bit darker, and lower bins fade toward white.
+  function bandColor(hex: string, bin: number, L: number): string {
+    const h = hex.replace('#', '');
+    const rgb = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const base = Math.max(0, L - 2); // the bin that shows the pure theme color
+
+    let out = rgb;
+    if (bin > base) {
+      // darker above the base bin
+      const t = (bin - base) / Math.max(1, L - 1 - base);
+      out = rgb.map((c, i) => c + (DARK_TARGET[i] - c) * 0.4 * t);
+    } else if (bin < base) {
+      // lighter below the base bin
+      const t = (base - bin) / base;
+      out = rgb.map((c) => c + (255 - c) * 0.6 * t);
+    }
+    return `rgb(${out.map(Math.round).join(',')})`;
   }
 
   function median(arr: number[]): number {
@@ -566,177 +590,6 @@ function selectSeries(key: string) {
   // Item positions, kernel-interpolated, iso-contoured, and shade-
   // darkened by level (the paper's value-shaded topographic rendering).
 
-  /* const bandGroups = $derived.by(() => {
-    const pts = docPix;
-    if (!pts.length || !visibleSeries.length) return [];
-
-    let c = effCell;
-    const guard = () => {
-      const nxg = Math.ceil(size.width / c), nyg = Math.ceil(size.height / c);
-      if (nxg * nyg > MAX_CELLS) c *= Math.sqrt((nxg * nyg) / MAX_CELLS);
-    };
-    guard(); guard();
-
-    const nx = Math.max(2, Math.ceil(size.width / c));
-    const ny = Math.max(2, Math.ceil(size.height / c));
-    const pg = geoPath();
-
-    return visibleSeries.map((s) => {
-      const vals = s.values;
-      const mean = vals.reduce((a, b) => a + b, 0) / (vals.length || 1);
-
-      const field = new Float64Array(nx * ny);
-      const radii = sigmas.map((sg) => 3 * sg);
-      const maxR = Math.max(...radii, 1);
-      for (let gy = 0; gy < ny; gy++) {
-        const py = (gy + 0.5) * c;
-        for (let gx = 0; gx < nx; gx++) {
-          const px = (gx + 0.5) * c;
-          let num = 0, den = 0;
-          for (let i = 0; i < pts.length; i++) {
-            const dx = pts[i][0] - px;
-            if (dx > maxR || dx < -maxR) continue;
-            const dy = pts[i][1] - py;
-            if (dy > maxR || dy < -maxR) continue;
-            const d2 = dx * dx + dy * dy;
-            if (d2 > radii[i] * radii[i]) continue;
-            const w = Math.exp(-d2 / (2 * sigmas[i] * sigmas[i]));
-            num += w * vals[i];
-            den += w;
-          }
-          field[gy * nx + gx] = den > 1e-6 ? num / den : mean;
-        }
-      }
-
-      let lo = Infinity, hi = -Infinity;
-      for (let i = 0; i < field.length; i++) {
-        if (field[i] < lo) lo = field[i];
-        if (field[i] > hi) hi = field[i];
-      }
-      if (hi - lo < 1e-9) return { series: s, bands: [] as { d: string; fill: string }[] };
-
-      const step = (hi - lo) / (levels + 1);
-      const th: number[] = [];
-      for (let i = 1; i <= levels; i++) {
-        const v = lo + i * step;
-        if (v > lo && v < hi) th.push(v);
-      }
-      const uniq = [...new Set(th)];
-      if (!uniq.length) return { series: s, bands: [] as { d: string; fill: string }[] };
-
-      const cs = contours().size([nx, ny]).thresholds(uniq)(field as unknown as number[]);
-      return {
-        series: s,
-        bands: cs.map((ct: any, i: any) => ({
-          d: pg(ct) ?? '',
-          fill: shade(s.color, (i + 1) / (cs.length + 1)),
-        })),
-      };
-    });
-  }); */
-
-    // Expensive part: interpolated score field per theme. Independent of threshold.
-  /*const fields = $derived.by(() => {
-    const pts = docPix;
-    if (!pts.length || !visibleSeries.length) return null;
-
-    let c = effCell;
-    const guard = () => {
-      const nxg = Math.ceil(size.width / c), nyg = Math.ceil(size.height / c);
-      if (nxg * nyg > MAX_CELLS) c *= Math.sqrt((nxg * nyg) / MAX_CELLS);
-    }; 
-    guard(); guard();
-
-    const nx = Math.max(2, Math.ceil(size.width / c));
-    const ny = Math.max(2, Math.ceil(size.height / c));
-    const radii = sigmas.map((sg) => 3 * sg);
-    const maxR = Math.max(...radii, 1);
-
-    const items = visibleSeries.map((s) => {
-      const vals = s.values;
-      const mean = vals.reduce((a, b) => a + b, 0) / (vals.length || 1);
-      const field = new Float64Array(nx * ny);
-      for (let gy = 0; gy < ny; gy++) {
-        const py = (gy + 0.5) * c;
-        for (let gx = 0; gx < nx; gx++) {
-          const px = (gx + 0.5) * c;
-          let num = 0, den = 0;
-          for (let i = 0; i < pts.length; i++) {
-            const dx = pts[i][0] - px;
-            if (dx > maxR || dx < -maxR) continue;
-            const dy = pts[i][1] - py;
-            if (dy > maxR || dy < -maxR) continue;
-            const d2 = dx * dx + dy * dy;
-            if (d2 > radii[i] * radii[i]) continue;
-            const w = Math.exp(-d2 / (2 * sigmas[i] * sigmas[i]));
-            num += w * vals[i];
-            den += w;
-          }
-          field[gy * nx + gx] = den > 1e-6 ? num / den : mean;
-        }
-      }
-      return { series: s, field };
-    });
-
-    return { nx, ny, c, items };
-  });*/
-
-  // Cheap part: capture discs + one iso-cut. Reruns on every slider tick.
-  /*const bandGroups = $derived.by(() => {
-    const pts = docPix;
-    if (!pts.length || !visibleSeries.length) return [];
-
-    let c = effCell;
-    const guard = () => {
-      const nxg = Math.ceil(size.width / c), nyg = Math.ceil(size.height / c);
-      if (nxg * nyg > MAX_CELLS) c *= Math.sqrt((nxg * nyg) / MAX_CELLS);
-    };
-    guard(); guard();
-
-    const nx = Math.max(2, Math.ceil(size.width / c));
-    const ny = Math.max(2, Math.ceil(size.height / c));
-    const pg = geoPath();
-
-    return visibleSeries.map((s) => {
-      const num = new Float64Array(nx * ny); // member weight
-      const den = new Float64Array(nx * ny); // total weight
-
-      for (let i = 0; i < pts.length; i++) {
-        const member = s.raw[i] > threshold;
-        const [px, py] = pts[i];
-        const sg = sigmas[i];
-        const R = 3 * sg;
-        const gx0 = Math.max(0, Math.floor((px - R) / c - 0.5));
-        const gx1 = Math.min(nx - 1, Math.ceil((px + R) / c - 0.5));
-        const gy0 = Math.max(0, Math.floor((py - R) / c - 0.5));
-        const gy1 = Math.min(ny - 1, Math.ceil((py + R) / c - 0.5));
-        const inv = 1 / (2 * sg * sg);
-        for (let gy = gy0; gy <= gy1; gy++) {
-          const dy = (gy + 0.5) * c - py;
-          for (let gx = gx0; gx <= gx1; gx++) {
-            const dx = (gx + 0.5) * c - px;
-            const w = Math.exp(-(dx * dx + dy * dy) * inv);
-            const k = gy * nx + gx;
-            den[k] += w;
-            if (member) num[k] += w;
-          }
-        }
-      }
-
-      // Local member fraction; masked where there's too little data to trust (paper Eq. 10)
-      const field = new Float64Array(nx * ny);
-      for (let k = 0; k < field.length; k++) {
-        field[k] = den[k] > DENSITY_EPS ? num[k] / den[k] : 0;
-      }
-
-      const cs = contours().size([nx, ny]).thresholds([regionLevel])(
-        field as unknown as number[]
-      );
-      const d = cs[0] ? pg(cs[0]) ?? '' : '';
-      return { series: s, bands: d ? [{ d, fill: shade(s.color, 0.25) }] : [] };
-    });
-  });*/
-
   const bandGroups = $derived.by(() => {
     const pts = docPix;
     if (!pts.length || !visibleSeries.length) return [];
@@ -813,19 +666,29 @@ function selectSeries(key: string) {
       for (let k = 0; k < field.length; k++) if (field[k] > hi) hi = field[k];
       if (!(hi > threshold)) return { series: s, bands: [] };
 
+      // Fixed score bins: with levels=5 → [0,.2) [.2,.4) [.4,.6) [.6,.8) [.8,1].
+      // A score range always gets the same color, whatever the threshold or the theme's peak.
       const L = Math.max(1, levels);
-      const th = Array.from({ length: L }, (_, k) => threshold + ((hi - threshold) * k) / L);
+      const binOf = (v: number) =>
+        clamp(Math.floor(((v - SCORE_MIN) / (SCORE_MAX - SCORE_MIN)) * L + 1e-9), 0, L - 1);
 
-      // Per-band alpha so that L stacked bands reach exactly `bandOpacity`
-      const alpha = 1 - Math.pow(1 - bandOpacity, 1 / L);
+      // Contour cuts: the threshold itself, then every fixed bin edge above it (and below the peak).
+      const cuts = [{ value: threshold, bin: binOf(threshold) }];
+      for (let j = 1; j < L; j++) {
+        const edge = SCORE_MIN + (j * (SCORE_MAX - SCORE_MIN)) / L;
+        if (edge > threshold && edge < hi) cuts.push({ value: edge, bin: j });
+      }
 
-      const cs = contours().size([nx, ny]).thresholds(th)(field as unknown as number[]);
+      const cs = contours().size([nx, ny]).thresholds(cuts.map((c) => c.value))(field as unknown as number[]);
+      const paths = cs.map((ct: any) => pg(ct) ?? '');
+
       return {
         series: s,
-        bands: cs.map((ct: any, k: number) => ({
-          d: pg(ct) ?? '',
-          alpha,
-          fill: shade(s.color, 0.4 * (k / L)),
+        // One opaque layer per cut, lowest first. Each covers everything >= its cut,
+        // and higher layers paint over it, so a score range always shows its own color.
+        bands: cuts.map((cut, k) => ({
+          d: paths[k],
+          fill: bandColor(s.color, cut.bin, L),
         })),
       };
     });
@@ -977,21 +840,33 @@ function selectSeries(key: string) {
       onmouseleave={() => { hoverIdx = null; hoverTheme = null; mouse = null; downAt = null; lasso = null;}}
     >
       <g transform="translate({view.x},{view.y}) scale({view.k})">
+                <!-- band fills -->
         {#each bandGroups as g (g.series.key)}
-          <g transform="scale({effCell})" style="mix-blend-mode: multiply">
+          <g transform="scale({effCell})" style="mix-blend-mode: multiply" opacity={bandOpacity}>
             {#each g.bands as b, i (i)}
-              <path
-                d={b.d}
-                fill={b.fill}
-                fill-opacity={b.alpha}
-                stroke={showStrokes && i === 0 ? b.fill : 'none'}
-                stroke-opacity="0.6"
-                stroke-width="1"
-                vector-effect="non-scaling-stroke"
-              />
+              <path d={b.d} fill={b.fill} stroke="none" />
             {/each}
           </g>
         {/each}
+
+        <!-- white edge on every band, above all themes -->
+        {#if showStrokes}
+          <g
+            transform="scale({effCell})"
+            fill="none"
+            stroke="white"
+            stroke-opacity="0.85"
+            stroke-width="1"
+            stroke-linejoin="round"
+            pointer-events="none"
+          >
+            {#each bandGroups as g (g.series.key)}
+              {#each g.bands as b, i (i)}
+                <path d={b.d} vector-effect="non-scaling-stroke" />
+              {/each}
+            {/each}
+          </g>
+        {/if}
 
         <!-- ITEMS: the scatter points -->
         {#each selectableItems as item, i}
