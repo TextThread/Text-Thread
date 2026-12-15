@@ -1,31 +1,3 @@
-<!--
-  SnippetThemeChart.svelte — Svelte 5 (runes) + D3
-
-  Layout (no title, no detail panel):
-    [ theme labels ] [ narrow vertical score strip ] [ plot area ]
-
-  Modes:
-    - 2+ snippets: stacked small-multiples line rows, one per theme,
-      all sharing an x-axis across the document's snippets (ordered
-      by documentPosition). A vertical bar follows the cursor; the
-      nearest snippet column (all themes) stays at full colour while
-      every other dot/line fades. Scores for the hovered snippet
-      appear in bordered bubbles beside each theme label.
-    - 1 snippet: no hover. Each theme is a horizontal bar on a 0–1
-      range, with subtle vertical gridlines at 0.25 / 0.5 / 0.75 / 1.
-      Bars stretch to fill the frame height (thicker bars, not
-      spread-out bars), separated by a couple of pixels.
-
-  Themes are sorted alphabetically. Bubble cells have a fixed width
-  so the chart never shifts when values appear/disappear.
-
-  SIZING: the `size` prop is authoritative. The component consumes
-  size.width / size.height as ITS OWN dimensions; the plot area is
-  size.width minus the labels/strip/gutter to its left (label column
-  measured once — its width doesn't depend on resizes, so no
-  feedback loop). Resizes apply instantly in both directions.
--->
-
 <script lang="ts">
     import { scaleLinear } from "d3-scale";
     import { line } from "d3-shape";
@@ -383,11 +355,6 @@
 
   .sep {
     stroke: #e6e6ef;
-    stroke-width: 1;
-  }
-
-  .axis {
-    stroke: #1b1b25;
     stroke-width: 1;
   }
 
