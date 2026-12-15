@@ -4,7 +4,7 @@
   import Spacer from './lib/Spacer.svelte'
   import SplitView from './lib/SplitView.svelte'
   import PDFViewer from './lib/PDFViewer.svelte'
-  import ThemeSmallMultiples from './lib/ThemeSmallMultiples.svelte'
+  import SnippetLevelThemeScores from './lib/SnippetLevelThemeScores.svelte'
   import ThemeComparisonChart from './lib/ThemeComparisonChart.svelte'
   import List from './lib/List.svelte'
   import { creators, documents, mode } from './state-data.svelte'
@@ -31,8 +31,9 @@
   let selectedCreatorId = $state<string | number | undefined>(undefined);
   let selectedDocuments = $state<Record<string | number, boolean>>({});
   let selectedDocumentId = $state<string | number | undefined>(undefined);
+  let snippetCount = $state(0);
   
-    let filteredItems = $state<ListItem[]>([]);
+  let filteredItems = $state<ListItem[]>([]);
 
   // Checked documents among those the list currently shows; if none are checked,
   // everything the list shows.
@@ -177,10 +178,11 @@
         {#snippet second()}
         {#if selectedItem}
             <!-- small multiples on top, reader below -->
-            <SplitView orientation="vertical" title1="Snippet-level Theme Scores" title2="Document Reader" percentSplit={20} bind:size1={panelSizes[PANELS.SMALL_MULTIPLE]} bind:size2={panelSizes[PANELS.READER]}>
+            <SplitView orientation="vertical" title1={`Snippet-level Theme Scores (${snippetCount} Snippet${snippetCount > 1 ? 's' : ''})`} title2="Document Reader" percentSplit={20} bind:size1={panelSizes[PANELS.SMALL_MULTIPLE]} bind:size2={panelSizes[PANELS.READER]}>
               {#snippet first()}
-                <ThemeSmallMultiples
+                <SnippetLevelThemeScores
                   bind:size={panelSizes[PANELS.SMALL_MULTIPLE]}
+                  bind:snippetCount={snippetCount}
                   {selectedItem}
                 />
               {/snippet}
