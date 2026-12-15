@@ -219,8 +219,6 @@ const hasBar = (item?: SelectableBase) =>
         .style('opacity', (item: any) => (!ids || ids.has(item.id) ? 1 : 0.25));
     });
   });
-
-  $inspect('3 chart:', hoveredItem?.id, focusedItem?.id);
 </script>
 
 <div class="wrap">

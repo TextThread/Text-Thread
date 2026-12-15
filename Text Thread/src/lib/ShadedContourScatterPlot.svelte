@@ -59,7 +59,7 @@
     wVV = 1,
     /** Spread duplicate/close doc positions with a small deterministic offset. */
     jitter = true,
-    pointColor = '#2b2740',
+    pointColor = 'var(--dots)',
     pointRadius = 3.2,
     maxZoom = 12,
     selectableItems,

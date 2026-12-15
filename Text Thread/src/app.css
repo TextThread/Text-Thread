@@ -6,6 +6,7 @@
   --border: #e5e4e7;
   --border-strong: #818183;
   --code-bg: #f4f3ec;
+  --dots: #2b2740;
   --accent: #1f1b33;
   --accent-hover: #8e33d4;
   --accent-bg: rgba(170, 59, 255, 0.1);
@@ -42,6 +43,7 @@
     --border: #2e303a;
     --border-strong: #f0eff8;
     --code-bg: #1f2028;
+    --dots: #7d7c8f;
     --accent: #c084fc;
     --accent-hover: #9c54d3;
     --accent-bg: rgba(192, 132, 252, 0.15);
