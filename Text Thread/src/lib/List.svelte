@@ -503,6 +503,7 @@
     .list-container {
         overflow-y: scroll;
         height: 100%;
+        padding-right: 15px;
     }
 
     .row {
