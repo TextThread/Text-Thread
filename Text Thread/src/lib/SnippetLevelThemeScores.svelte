@@ -22,11 +22,13 @@
     interface Props {
       selectedItem: SelectableBase;
       size: Size;
+      snippetCount: number;
     }
 
     let {
       selectedItem,
-      size = $bindable({ height: 500, width: 300 })
+      size = $bindable({ height: 500, width: 300 }),
+      snippetCount = $bindable(0)
     }: Props = $props();
 
     // ---- geometry ----------------------------------------------------------
@@ -71,6 +73,10 @@
         return snippets
             .filter((s) => s.documentId === selectedItem.documentId)
             .toSorted((a, b) => a.documentPosition - b.documentPosition)
+    });
+    
+    $effect(() => {
+        snippetCount = orderedSnippets.length;
     });
 
     const isBarMode = $derived(orderedSnippets.length === 1);
@@ -156,7 +162,7 @@
   <div class="labels" bind:this={labelsEl}>
     {#each orderedThemes as theme, t (theme.id)}
       <p class="row-label" style:--theme-color={themeColor(theme.id)} style:height={rowH + 'px'}>
-        {theme.themeName}
+        <span class="label-text">{theme.themeName}</span>
       </p>
     {/each}
   </div>
@@ -273,7 +279,7 @@
 
   .labels {
     text-align: right;
-    text-wrap: nowrap;
+    max-width: 180px;
   }
 
   .row-label {
@@ -283,6 +289,16 @@
     display: flex;
     align-items: center;
     justify-content: flex-end;
+  }
+
+  .label-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: break-word;
+    text-align: right;
   }
 
   .strip {
