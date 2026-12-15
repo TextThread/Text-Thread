@@ -262,7 +262,7 @@
                 onchange={(e) => setSortState('reference', e.currentTarget.value)}
                 aria-label="Sort field"
             >
-                {#each filtered as f (f.id)}
+                {#each filtered.sort((a, b) => a.name.localeCompare(b.name)) as f (f.id)}
                     <option value={f.id}>{f.name}</option>
                 {/each}
             </select>
