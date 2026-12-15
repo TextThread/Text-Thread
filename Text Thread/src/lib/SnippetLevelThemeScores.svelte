@@ -61,8 +61,6 @@
         return () => ro.disconnect();
     });
 
-    // ---- derived data ------------------------------------------------------
-    // themes sorted alphabetically by name
     let orderedThemes = $derived(
       [...themes].sort((a, b) => a.themeName.localeCompare(b.themeName)),
     );
@@ -76,18 +74,13 @@
     });
 
     const isBarMode = $derived(orderedSnippets.length === 1);
-
-    // `size` describes the WHOLE component; the plot gets what's
-    // left after the label column, strip, gutters, and left inset.
     const plotW = $derived(
       Math.max(size.width - labelsW - STRIP_W - 2 * COL_GAP - PAD_LEFT, 1),
     );
     const plotH = $derived(Math.max(size.height, 1));
     const chartW = $derived(Math.max(plotW - 2 * INNER_PAD, 1));
 
-    // BOTH modes stretch to fill the plot height. In bar mode the
-    // extra height goes into thicker bars (barH = rowH - gap), not
-    // into spacing between them.
+    // stretch to fill
     const rowH = $derived(Math.max((plotH - 1) / nThemes, MIN_ROW_H));
     const barH = $derived(Math.max(rowH - BAR_GAP, MIN_BAR_H));
 
@@ -251,7 +244,7 @@
           </g>
         {/each}
 
-        <!-- the vertical cursor bar -->
+        <!-- cursor bar -->
         {#if hover}
           <line
             x1={hover.cursorX}
@@ -269,11 +262,9 @@
 <style>
   .outer {
     display: grid;
-    /* fixed strip track so value changes can't shift the plot */
     grid-template-columns: auto 42px minmax(0, 1fr);
     column-gap: 6px;
     align-items: stretch;
-    /* tiny inset so labels don't touch the panel edge */
     padding-left: 3px;
     box-sizing: border-box;
     font-family: system-ui, sans-serif;
@@ -305,8 +296,6 @@
     justify-content: center;
   }
 
-  /* squircle-ish bubble; FIXED width so appearing/disappearing
-     values never move the chart */
   .bubble {
     box-sizing: border-box;
     width: 42px;
@@ -321,7 +310,6 @@
     text-align: center;
   }
 
-  /* reserved but invisible: keeps the space without showing a chip */
   .bubble-empty {
     border-color: transparent;
     background: transparent;
@@ -329,12 +317,10 @@
   }
 
   .plot {
-    position: relative; /* anchor for the absolutely-positioned svg */
-    min-width: 0;       /* lets the grid column shrink below content width */
+    position: relative;
+    min-width: 0;
   }
 
-  /* the svg fills its cell; the cell is sized by `size` via the
-     grid, so resizes apply instantly in both directions */
   .plot :global(svg) {
     position: absolute;
     top: 0;
