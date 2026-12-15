@@ -925,8 +925,8 @@ function selectSeries(key: string) {
             </g>
           {/if}
         {/each}
-
-      </g> -->
+-->
+      </g> 
       {#if lasso && lasso.length > 1}
         <polygon
           points={lasso.map((p) => p.join(',')).join(' ')}
