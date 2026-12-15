@@ -22,11 +22,13 @@
     interface Props {
       selectedItem: SelectableBase;
       size: Size;
+      snippetCount: number;
     }
 
     let {
       selectedItem,
-      size = $bindable({ height: 500, width: 300 })
+      size = $bindable({ height: 500, width: 300 }),
+      snippetCount = $bindable(0)
     }: Props = $props();
 
     // ---- geometry ----------------------------------------------------------
@@ -71,6 +73,10 @@
         return snippets
             .filter((s) => s.documentId === selectedItem.documentId)
             .toSorted((a, b) => a.documentPosition - b.documentPosition)
+    });
+    
+    $effect(() => {
+        snippetCount = orderedSnippets.length;
     });
 
     const isBarMode = $derived(orderedSnippets.length === 1);
