@@ -17,10 +17,13 @@
       spread-out bars), separated by a couple of pixels.
 
   Themes are sorted alphabetically. Bubble cells have a fixed width
-  so the chart never shifts when values appear/disappear. The SVG
-  fills its cell via CSS (100% × 100%), so it resizes exactly as
-  fast as the browser relayouts — measured values only drive the
-  coordinate math.
+  so the chart never shifts when values appear/disappear.
+
+  SIZING: the `size` prop is authoritative. The component consumes
+  size.width / size.height as ITS OWN dimensions; the plot area is
+  size.width minus the labels/strip/gutter to its left (label column
+  measured once — its width doesn't depend on resizes, so no
+  feedback loop). Resizes apply instantly in both directions.
 -->
 
 <script lang="ts">
@@ -63,11 +66,28 @@
     const MIN_BAR_H = 4;   // bars never thinner than this
     const GRID_TICKS = [0.25, 0.5, 0.75, 1];
 
+    // layout constants — keep in sync with the <style> block below
+    const STRIP_W = 42;   // fixed width of the score-strip column
+    const COL_GAP = 6;    // column-gap between grid tracks (2 gaps)
+    const PAD_LEFT = 3;   // padding-left on .outer
+
     // ---- state -------------------------------------------------------------
+    let labelsEl: HTMLElement | undefined = $state();
+    let labelsW = $state(0);
     let plotEl: HTMLElement | undefined = $state();
-    let plotW = $state(280);
-    let plotH = $state(140);
     let hover = $state<{ snappedIndex: number; cursorX: number } | undefined>(undefined);
+
+    // the label column's width is content-driven (theme names + font)
+    // and independent of resizes, so measuring it cannot feed back
+    // into the size loop — it only changes when themes/fonts do.
+    $effect(() => {
+        if (!labelsEl) return;
+        const ro = new ResizeObserver(([entry]) => {
+            labelsW = entry.contentRect.width;
+        });
+        ro.observe(labelsEl);
+        return () => ro.disconnect();
+    });
 
     // ---- derived data ------------------------------------------------------
     // themes sorted alphabetically by name
@@ -84,6 +104,13 @@
     });
 
     const isBarMode = $derived(orderedSnippets.length === 1);
+
+    // `size` describes the WHOLE component; the plot gets what's
+    // left after the label column, strip, gutters, and left inset.
+    const plotW = $derived(
+      Math.max(size.width - labelsW - STRIP_W - 2 * COL_GAP - PAD_LEFT, 1),
+    );
+    const plotH = $derived(Math.max(size.height, 1));
     const chartW = $derived(Math.max(plotW - 2 * INNER_PAD, 1));
 
     // BOTH modes stretch to fill the plot height. In bar mode the
@@ -91,12 +118,6 @@
     // into spacing between them.
     const rowH = $derived(Math.max((plotH - 1) / nThemes, MIN_ROW_H));
     const barH = $derived(Math.max(rowH - BAR_GAP, MIN_BAR_H));
-    const totalH = $derived(rowH * orderedThemes.length + 1);
-
-    $effect(() => {
-        size.height = totalH;
-        size.width = plotW;
-    });
 
     // shared x-axis in line mode: snippet 0 → last, evenly spaced
     const xScale = $derived(
@@ -159,21 +180,6 @@
       };
     }
 
-    // ---- responsive plot ----------------------------------------------------
-    // Measured values feed the coordinate math only. The svg itself
-    // is CSS-sized (100% x 100%), so it tracks the cell instantly.
-    // No rAF batching: assignments are cheap and synchronous tracking
-    // prevents grow-fast/shrink-slow asymmetry.
-    $effect(() => {
-        if (!plotEl) return;
-        const ro = new ResizeObserver(([entry]) => {
-            plotW = entry.contentRect.width;
-            plotH = entry.contentRect.height;
-        });
-        ro.observe(plotEl);
-        return () => ro.disconnect();
-    });
-
     function scoreFor(snippet: Scored | undefined, t: number): number | undefined {
         if (!snippet) return undefined;
         const raw = (snippet as Snippet).themeScores?.[t];
@@ -181,8 +187,8 @@
     }
   </script>
 
-<div class="outer">
-  <div class="labels">
+<div class="outer" style:width={size.width + 'px'} style:height={plotH + 'px'}>
+  <div class="labels" bind:this={labelsEl}>
     {#each orderedThemes as theme, t (theme.id)}
       <p class="row-label" style:--theme-color={themeColor(theme.id)} style:height={rowH + 'px'}>
         {theme.themeName}
@@ -207,7 +213,7 @@
     {/each}
   </div>
 
-  <!-- plot: svg fills the cell via CSS so it can't lag or push layout -->
+  <!-- plot -->
   <div
     class="plot"
     bind:this={plotEl}
@@ -222,7 +228,7 @@
             x1={INNER_PAD + tick * chartW}
             x2={INNER_PAD + tick * chartW}
             y1={0}
-            y2={totalH - 1}
+            y2={plotH - 1}
             class="grid"
           />
         {/each}
@@ -279,19 +285,10 @@
             x1={hover.cursorX}
             x2={hover.cursorX}
             y1={0}
-            y2={totalH - 1}
+            y2={plotH - 1}
             class="cursor-bar"
           />
         {/if}
-
-        <!-- shared x-axis baseline -->
-        <line
-          x1={INNER_PAD}
-          x2={plotW - INNER_PAD}
-          y1={orderedThemes.length * rowH}
-          y2={orderedThemes.length * rowH}
-          class="axis"
-        />
       {/if}
     </svg>
   </div>
@@ -301,13 +298,12 @@
   .outer {
     display: grid;
     /* fixed strip track so value changes can't shift the plot */
-    grid-template-columns: auto 30px minmax(0, 1fr);
+    grid-template-columns: auto 42px minmax(0, 1fr);
     column-gap: 6px;
-    /* stretch so the plot column inherits the frame's height */
     align-items: stretch;
-    height: 100%;
     /* tiny inset so labels don't touch the panel edge */
     padding-left: 3px;
+    box-sizing: border-box;
     font-family: system-ui, sans-serif;
     color: var(--text);
   }
@@ -365,8 +361,8 @@
     min-width: 0;       /* lets the grid column shrink below content width */
   }
 
-  /* fills the cell: the svg's size is decided purely by CSS layout,
-     never by its own geometry — tracks resizes instantly */
+  /* the svg fills its cell; the cell is sized by `size` via the
+     grid, so resizes apply instantly in both directions */
   .plot :global(svg) {
     position: absolute;
     top: 0;
