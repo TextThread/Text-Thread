@@ -30,7 +30,7 @@ pnpm vite
 
 ## Video Example
 
-![A video demonstrating the use of TextThread.](/public/images/video-example.mp4)
+<video src="public/images/video-example.mp4" width="90%"></video>
 
 ## Overview
 
