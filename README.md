@@ -28,6 +28,10 @@ pnpm vite
 3. Open the browser to the correct port, by default it's 5173: http://localhost:5173.
 
 
+## Video Example
+
+![A video demonstrating the use of TextThread.](/public/images/video-example.mp4)
+
 ## Overview
 
 The TextThread system consists of a dashboard comprised of multiple linked views (see Figure 1).
@@ -36,7 +40,7 @@ The TextThread system consists of a dashboard comprised of multiple linked views
 
 *Figure 1: An overview of the TextThread system with an active document selection.*
 
-Following Shneiderman's "Visual Information-Seeking Mantra" [1], we first provide an overview of the corpus through a scatter plot (view 1) and a set of bar charts (view 2), which each have marks representing every document. We then facilitate zooming and filtering through brushing on the bar charts and lasso selection on the scatter plot, as well as through a document selection pane (view 3), which provides filtering on theme score thresholds, keyword presence, and individual document selection. Finally, we provide details on demand through a document detail pane (view 4), which shows the theme score for any document hovered over in views 1 or 2. If the user actively selects a document, additional details appear in the form of a new pane displaying line charts of theme scores at the snippet level (view 5) and a PDF reader showing a scan of the original document (view 6). To reduce clutter, the latter two views are not visible until after a document has been selected (see Figure 2).
+Following Shneiderman's "Visual Information-Seeking Mantra", we first provide an overview of the corpus through a scatter plot (view 1) and a set of bar charts (view 2), which each have marks representing every document. We then facilitate zooming and filtering through brushing on the bar charts and lasso selection on the scatter plot, as well as through a document selection pane (view 3), which provides filtering on theme score thresholds, keyword presence, and individual document selection. Finally, we provide details on demand through a document detail pane (view 4), which shows the theme score for any document hovered over in views 1 or 2. If the user actively selects a document, additional details appear in the form of a new pane displaying line charts of theme scores at the snippet level (view 5) and a PDF reader showing a scan of the original document (view 6). To reduce clutter, the latter two views are not visible until after a document has been selected (see Figure 2).
 
 ![The dashboard on startup without the document-level views.](/public/images/overview-startup.png)
 
@@ -46,7 +50,7 @@ Following Shneiderman's "Visual Information-Seeking Mantra" [1], we first provid
 
 ### Document Map: A value-shaded topographic scatter plot
 
-The central figure and primary overview pane in our dashboard is a topographic scatter plot based on Zhang et al.'s work on exemplar detection [2]. Each point in the plot represents an individual document. The points are positioned following the dimensionality reduction method from Cheng and Mueller's "Data Context Map" [3], which seeks to encode positions based on data point similarity across attributes. As a result, documents that score similarly across the four themes are placed near each other.
+The central figure and primary overview pane in our dashboard is a topographic scatter plot based on Zhang et al.'s work on exemplar detection. Each point in the plot represents an individual document. The points are positioned following the dimensionality reduction method from Cheng and Mueller's "Data Context Map", which seeks to encode positions based on data point similarity across attributes. As a result, documents that score similarly across the four themes are placed near each other.
 
 We then layer colored contour maps representing the four themes on top of the scatter plot. The area of the map is determined by a threshold set by the user, which largely encompasses the points representing documents with scores above the given threshold for the theme represented by the contour (not all points are captured and some outside the threshold are included due to kernel-based smoothing). These contours are banded following the metaphor of a topographic map, with documents scoring higher on the theme located in darker bands. There are toggles for each theme, making it possible to reduce visual noise and to view one theme or the cross section of multiple themes (see Figure 4).
 
