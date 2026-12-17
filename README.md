@@ -7,14 +7,15 @@ At the same time, they reverse the traditional qualitative sensemaking process, 
 From this data, our own experience with corpus-based research, and informal conversations with other qualitative researchers, we develop a task abstraction for corpus exploration with computationally generated themes. We then introduce TextThread, an interactive visual analytics system designed to support those tasks. TextThread provides users with a series of linked views, allowing them to develop an understanding of how automatically generated themes intersect with their corpus, enabling them to identify exemplars and outliers, make comparisons between documents, and understand trends within documents.
 
 
-## Requirements
-- [pnpm](https://pnpm.io/)
-
-### Recommended IDE Setup
-[VS Code](https://code.visualstudio.com/) + [Svelte](https://marketplace.visualstudio.com/items?itemName=svelte.svelte-vscode).
-
 ## Running Text Thread
 
+### Requirements
+- [pnpm](https://pnpm.io/)
+- [VS Code](https://code.visualstudio.com/)
+- [Svelte](https://marketplace.visualstudio.com/items?itemName=svelte.svelte-vscode).
+
+
+### Steps
 1. Clone this repo
 ```
 git clone git@github.com:TextThread/Text-Thread.git
