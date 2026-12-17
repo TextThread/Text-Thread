@@ -28,9 +28,9 @@ pnpm vite
 3. Open the browser to the correct port, by default it's 5173: http://localhost:5173.
 
 
-## Video Example
+## Preview
 
-<video src="public/images/video-example.mp4" width="90%"></video>
+![A GIF demonstrating the use of TextThread.](/public/images/video-example.gif)
 
 ## Overview
 
